@@ -1,24 +1,61 @@
 import './style.css';
 import { DEFAULTS, loadParams, saveParams, SLIDERS, ParamKey } from './config';
-import { Board } from './board';
+import { Match } from './match';
+import { DropAI, HumanController } from './controllers';
+import { cameraTarget, type Cam } from './camera';
 import { Controls } from './input';
-import { render, View } from './render';
+import { isRace, render, View } from './render';
 import { Effects } from './effects';
-import { CAST_TIME, swordTip } from './knight';
+import { CAST_TIME, KnightState, swordTip } from './knight';
 import { ARCANE_COLOR, ELEMENT_COLOR, ELEMENT_NAME, Element } from './spells';
 import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
 
 const params = loadParams();
-const game = new Board(params);
 const controls = new Controls();
+// partida padrão: corrida contra 1 IA (troca de modo/quantidade de IAs vem na Task 6)
+const match = new Match(params, { mode: 'race', aiCount: 1 }, new HumanController(controls), () => new DropAI());
 const fx = new Effects(params);
+
+/** câmera solo (só a torre do jogador) ou global; o Treino é sempre solo */
+const isSolo = () => view.solo || !isRace(match);
+const aspect = () => innerWidth / Math.max(1, innerHeight);
+
 const view: View = {
-  camY: params.viewHeight * 0.3,
+  cam: { x: 0, y: params.viewHeight * 0.3, viewHeight: params.viewHeight },
   debug: false,
   time: 0,
-  knight: { x: -(params.islandWidth / 2 + 3.2), y: params.viewHeight * 0.45, t: 0, castT: 0, castColor: '#fff', facing: 1 },
+  knights: [],
+  solo: false,
 };
-let camTarget = view.camY;
+Object.assign(view.cam, cameraTarget(match, aspect(), isSolo(), params));
+// alvo suavizado (primeiro estágio da suavização da câmera)
+const camTarget: Cam = { ...view.cam };
+
+/** X do cavaleiro: ao lado esquerdo da ilha do jogador */
+const knightX = (i: number) => match.islandX(i) - (params.islandWidth / 2 + 3.2);
+/** altura em que o cavaleiro flutua: um pouco acima do topo da própria torre */
+function knightY(i: number) {
+  const vh = params.viewHeight;
+  return Math.max(vh * 0.3, match.players[i].board.towerTop + vh * 0.1) + vh * 0.04;
+}
+
+/** um cavaleiro por jogador (refeito quando a partida muda de jogadores) */
+function syncKnights() {
+  const ok = view.knights.length === match.players.length &&
+    match.players.every((pl, i) => view.knights[i].animal === pl.animal);
+  if (ok) return;
+  view.knights = match.players.map((pl, i): KnightState => ({
+    x: knightX(i), y: knightY(i), t: i * 1.3, castT: 0, castColor: '#fff', facing: 1, animal: pl.animal,
+  }));
+}
+syncKnights();
+
+function restartMatch() {
+  match.restart();
+  fx.clear();
+  view.knights = [];
+  syncKnights();
+}
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -69,8 +106,10 @@ function buildPanel() {
 function setParam(key: ParamKey, value: number) {
   params[key] = value;
   saveParams(params);
-  if (key === 'islandWidth') game.buildIsland();
-  game.applyParams();
+  for (const pl of match.players) {
+    if (key === 'islandWidth') pl.board.buildIsland();
+    pl.board.applyParams();
+  }
 }
 
 function toggleBtn(id: string, on: boolean, label?: string) {
@@ -81,26 +120,26 @@ function toggleBtn(id: string, on: boolean, label?: string) {
 
 buildPanel();
 $('panel-toggle').onclick = () => $('panel').classList.toggle('hidden');
-$('b-reset').onclick = () => { game.reset(); fx.clear(); };
+$('b-reset').onclick = restartMatch;
 document.querySelectorAll<HTMLElement>('[data-spell]').forEach((el) => {
   el.onclick = () => {
     const [element, arc] = el.dataset.spell!.split(':');
-    game.spells.grant({ element: element as Element, arcane: arc === 'arcano' });
+    match.human.board.spells.grant({ element: element as Element, arcane: arc === 'arcano' });
   };
 });
 document.querySelectorAll<HTMLElement>('[data-curse]').forEach((el) => {
   el.onclick = () => {
     const [element, arc] = el.dataset.curse!.split(':');
-    game.curses.grant({ element: element as Element, arcane: arc === 'arcano' });
+    match.human.board.curses.grant({ element: element as Element, arcane: arc === 'arcano' });
   };
 });
 for (const id of ['spell-badge', 'curse-badge']) {
   $(id).addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    game.castMagic();
+    match.human.board.castMagic();
   });
 }
-$('b-stress').onclick = () => { game.reset(); game.stressTower(); };
+$('b-stress').onclick = () => { match.human.board.reset(); match.human.board.stressTower(); };
 $('b-pause').onclick = () => {
   paused = !paused;
   toggleBtn('b-pause', paused, paused ? 'Continuar' : 'Pausar');
@@ -117,8 +156,10 @@ $('b-pixel').onclick = () => {
 $('b-defaults').onclick = () => {
   Object.assign(params, DEFAULTS);
   saveParams(params);
-  game.buildIsland();
-  game.applyParams();
+  for (const pl of match.players) {
+    pl.board.buildIsland();
+    pl.board.applyParams();
+  }
   buildPanel();
 };
 $('b-copy').onclick = async () => {
@@ -139,6 +180,9 @@ let last = performance.now();
 let fpsT = 0;
 let fpsN = 0;
 
+/** suavização exponencial de um valor em direção ao alvo */
+const approach = (v: number, target: number, k: number) => v + (target - v) * k;
+
 function frame(now: number) {
   const elapsed = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -147,57 +191,69 @@ function frame(now: number) {
     acc += elapsed * params.timeScale;
     let steps = 0;
     while (acc >= DT && steps < 5) {
-      game.step(DT, controls.poll(DT));
+      match.step(DT);
       acc -= DT;
       steps++;
     }
-  } else {
-    controls.poll(0);
   }
+  // fora do jogo (pausa ou fim de partida) ninguém lê o controle: descarta toques acumulados
+  if (paused || match.state !== 'playing') controls.poll(0);
+  syncKnights();
 
-  // câmera segue o topo da torre suavemente
-  // câmera suave em dois estágios (o alvo também é suavizado), sobe mais rápido do que desce
-  const target = Math.max(params.viewHeight * 0.3, game.towerTop + params.viewHeight * 0.1);
-  // desce na mesma velocidade que sobe (antes descia bem mais devagar e parecia "travada")
+  // câmera global em dois estágios (o alvo também é suavizado): x, y e altura vista (zoom)
+  const target = cameraTarget(match, aspect(), isSolo(), params);
   const rate = 1.2 / Math.max(0.05, params.cameraSmooth);
-  camTarget += (target - camTarget) * (1 - Math.exp(-rate * elapsed));
-  view.camY += (camTarget - view.camY) * (1 - Math.exp(-elapsed / Math.max(0.05, params.cameraSmooth)));
+  const k1 = 1 - Math.exp(-rate * elapsed);
+  const k2 = 1 - Math.exp(-elapsed / Math.max(0.05, params.cameraSmooth));
+  const cam = view.cam;
+  camTarget.x = approach(camTarget.x, target.x, k1);
+  camTarget.y = approach(camTarget.y, target.y, k1);
+  camTarget.viewHeight = approach(camTarget.viewHeight, target.viewHeight, k1);
+  cam.x = approach(cam.x, camTarget.x, k2);
+  cam.y = approach(cam.y, camTarget.y, k2);
+  cam.viewHeight = approach(cam.viewHeight, camTarget.viewHeight, k2);
 
-  // cavaleiro: flutua ao lado da torre, um pouco acima do topo
-  const k = view.knight;
+  // cavaleiros: flutuam ao lado da própria torre, um pouco acima do topo
   const dtv = paused ? 0 : elapsed * params.timeScale;
   view.time += dtv;
-  k.t += dtv;
-  k.castT = Math.max(0, k.castT - dtv);
-  k.x = -(params.islandWidth / 2 + 3.2);
-  const ky = view.camY + params.viewHeight * 0.04;
-  k.y += (ky - k.y) * (1 - Math.exp(-elapsed * 2));
-  game.spells.origin = swordTip(k);
+  for (const pl of match.players) {
+    const i = pl.index;
+    const kn = view.knights[i];
+    kn.t += dtv;
+    kn.castT = Math.max(0, kn.castT - dtv);
+    kn.x = knightX(i);
+    kn.y += (knightY(i) - kn.y) * (1 - Math.exp(-elapsed * 2));
+    // as magias saem da ponta da espada (coordenadas locais do tabuleiro)
+    const tip = swordTip(kn);
+    pl.board.spells.origin = { x: tip.x - match.islandX(i), y: tip.y };
 
-  for (const ev of game.events) {
-    if (ev.type === 'cast') {
-      k.castT = CAST_TIME;
-      k.castColor = ev.spell.arcane ? ARCANE_COLOR : ELEMENT_COLOR[ev.spell.element];
-    } else if (ev.type === 'curseSent') {
-      k.castT = CAST_TIME;
-      k.castColor = CURSE_COLOR;
+    const ox = match.islandX(i);
+    for (const ev of pl.board.events) {
+      if (ev.type === 'cast') {
+        kn.castT = CAST_TIME;
+        kn.castColor = ev.spell.arcane ? ARCANE_COLOR : ELEMENT_COLOR[ev.spell.element];
+      } else if (ev.type === 'curseSent') {
+        kn.castT = CAST_TIME;
+        kn.castColor = CURSE_COLOR;
+      }
+      fx.handle(ev, ox);
     }
-    fx.handle(ev);
+    pl.board.events.length = 0;
   }
-  game.events.length = 0;
   fx.update(paused ? 0 : elapsed * params.timeScale);
 
   if (pixelMode) {
-    render(lowCtx, low.width, low.height, game, view, fx);
+    render(lowCtx, low.width, low.height, match, view, fx);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(low, 0, 0, canvas.width, canvas.height);
   } else {
-    render(ctx, canvas.width, canvas.height, game, view, fx);
+    render(ctx, canvas.width, canvas.height, match, view, fx);
   }
 
   updateBadge();
 
-  // HUD
+  // HUD (tabuleiro do jogador humano)
+  const game = match.human.board;
   $('h-height').textContent = game.towerTop.toFixed(1);
   $('h-best').textContent = game.bestHeight.toFixed(1);
   $('h-placed').textContent = String(game.placedCount);
@@ -211,7 +267,7 @@ function frame(now: number) {
   $('h-spell').textContent =
     (sp.slot ? `${ELEMENT_NAME[sp.slot.element]}${sp.slot.arcane ? ' arcano' : ''} pronto (J)`
       : game.curses.slot ? '—' : 'nenhum') +
-    // Task 5: ` · troca em ${Math.ceil(params.spellInterval - game.magicCharge)}s → ${game.nextIsCurse ? 'maldição' : `feitiço ${game.spellsSinceCurse + 1}/3`}` +
+    ` · troca em ${Math.ceil(params.spellInterval - match.magicCharge)}s → ${match.nextIsCurse ? 'maldição' : `feitiço ${match.spellsSinceCurse + 1}/3`}` +
     (sp.bubbleTime > 0 ? ` · bolha ${Math.ceil(sp.bubbleTime)}s` : '') +
     (sp.queued ? ` · próximas ${sp.queued.count}: ${ELEMENT_NAME[sp.queued.element]}` : '');
   const cu = game.curses;
@@ -222,12 +278,13 @@ function frame(now: number) {
   if (cu.stormTime > 0) active.push(`tempestade ${cu.stormTime.toFixed(1)}s`);
   if (cu.soapQueued > 0 || game.active?.soap) active.push(`sabão (+${cu.soapQueued})`);
   $('h-curse').textContent =
-    (cu.slot ? `${cu.slot.arcane ? ARCANE_CURSE_NAME[cu.slot.element] : CURSE_NAME[cu.slot.element]} pronta (K)` : '—') +
+    (cu.slot ? `${cu.slot.arcane ? ARCANE_CURSE_NAME[cu.slot.element] : CURSE_NAME[cu.slot.element]} pronta (J)` : '—') +
     (active.length ? ' · ' + active.join(' · ') : '');
   fpsN++;
   fpsT += elapsed;
   if (fpsT > 0.5) {
-    $('h-fps').textContent = `${Math.round(fpsN / fpsT)} fps · ${game.placed.size} corpos · ${game.stickPoints.length} pontos de aderência`;
+    const bodies = match.players.reduce((n, pl) => n + pl.board.placed.size, 0);
+    $('h-fps').textContent = `${Math.round(fpsN / fpsT)} fps · ${bodies} corpos · ${game.stickPoints.length} pontos de aderência`;
     fpsN = 0;
     fpsT = 0;
   }
@@ -236,14 +293,17 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame);
 
-// ---------- ícone de magia sobre a cabeça do cavaleiro ----------
+// ---------- ícone de magia sobre a cabeça do cavaleiro do jogador ----------
 let badgeKey = '';
+let curseKey = '';
 function updateBadge() {
+  const game = match.human.board;
   const badge = $('spell-badge');
-  const k = view.knight;
-  const ppuCss = innerHeight / params.viewHeight;
-  const sx = innerWidth / 2 + (k.x + fx.shakeX) * ppuCss;
-  const sy = innerHeight / 2 - (k.y + 2.75 + fx.shakeY - view.camY) * ppuCss;
+  const k = view.knights[match.human.index];
+  const cam = view.cam;
+  const ppuCss = innerHeight / cam.viewHeight;
+  const sx = innerWidth / 2 + (k.x - cam.x + fx.shakeX) * ppuCss;
+  const sy = innerHeight / 2 - (k.y + 2.75 + fx.shakeY - cam.y) * ppuCss;
   badge.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
   const s = game.spells.slot;
   const key = s ? `${s.element}:${s.arcane}` : 'charging';
@@ -253,11 +313,11 @@ function updateBadge() {
     $('spell-icon').className = s ? `ic ic-${s.element}` : 'ic';
     badge.title = s ? `${ELEMENT_NAME[s.element]}${s.arcane ? ' arcano' : ''} — aperte J` : '';
   }
-  badge.style.setProperty('--p', `${0 /* Task 5: magicRatio */ * 360}deg`);
+  badge.style.setProperty('--p', `${match.magicRatio * 360}deg`);
 
   // um ícone só: quando a magia guardada é maldição, o ícone de maldição toma o lugar
   const cb = $('curse-badge');
-  cb.style.setProperty('--p', `${0 /* Task 5: magicRatio */ * 360}deg`);
+  cb.style.setProperty('--p', `${match.magicRatio * 360}deg`);
   cb.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
   badge.style.visibility = game.curses.slot ? 'hidden' : 'visible';
   cb.style.visibility = game.curses.slot ? 'visible' : 'hidden';
@@ -269,9 +329,7 @@ function updateBadge() {
     $('curse-icon').className = c ? `ic ic-${c.element}` : 'ic';
     cb.title = c ? `Maldição: ${c.arcane ? ARCANE_CURSE_NAME[c.element] : CURSE_NAME[c.element]} — aperte J` : '';
   }
-
 }
-let curseKey = '';
 
 // expõe para depuração no console
-Object.assign(window as unknown as Record<string, unknown>, { game, fx, view });
+Object.assign(window as unknown as Record<string, unknown>, { match, fx, view });
