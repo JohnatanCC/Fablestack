@@ -3,6 +3,9 @@
 Itens combinados com o jogador e ainda não implementados. Ordem = prioridade sugerida.
 
 ## Feito recentemente
+- **Otimização de desempenho** — resolução do canvas limitada (~2,1 M pixels) com escala automática (cai até 60% se o jogo pesar, volta quando sobra folga); corpo das peças e céu desenhados uma vez e reaproveitados; HUD e barra da corrida sem recálculo de layout por quadro; animações CSS só em transform/opacity. Medido: GPU −72%, p95 36 → 17 ms.
+- **Sons retrô sintetizados** — 27 sons, máx. 12 vozes, prioridade sua > IAs, IAs a ×0,35 com pan pela ilha; volume e mudo de efeitos no ⚙.
+- **Efeitos visuais** — anéis de choque, splash no mar, poeira por material, faíscas, raio da Gema na vitória, rastro da espada, partículas de canalização, "Perfeito!" e "Novo recorde!".
 - **Música da corrida** — calma em loop, troca (crossfade 1,5 s) para a frenética a 6 blocos da Gema; volta só quando todos caem 9 abaixo; tecla M / botão "Música" no ⚙.
 
 ## Próximos
@@ -12,24 +15,12 @@ Itens combinados com o jogador e ainda não implementados. Ordem = prioridade su
 - ~~Torre com peça flutuante nunca ficava parada / peças sobre ela não contavam~~ — corrigido (balanço agora só visual; flutuante conta como chão).
 - A IA não constrói além da borda da ilha (filtro de segurança) — por isso não aproveita a ilha flutuante da Terra arcana.
 
-### Efeitos sonoros estilo retrô (16-bit, combinando com a trilha)
-- Peça: girar, mover, acelerar a queda, assentar (som varia com a força do impacto), batida lateral/rebater (U/I).
-- Torre: peça perdida caindo no mar ("splash"), torre desmoronando, peça de carvão virando cinzas.
-- Magias: um som por elemento ao lançar (ar, terra, água, fogo) + variação "arcana" mais brilhante; bolha d'água estourando; magia recebida/trocada (relógio de 30 s).
-- Maldições: raio, terremoto (ronco grave), sabão, bola de fogo/explosão, nuvem densa, erva daninha, tempestade/chuva, meteoros.
-- Gema: aproximação da linha, canalização (som que sobe com o anel), vitória e derrota (jingles curtos).
-- Interface: clique de botões, contagem/início da partida.
-- Controle de volume separado (música / efeitos) no ⚙.
-
-### Efeitos visuais aprimorados
-- Raio da Gema na torre vencedora + desmoronamento mais dramático das outras torres (hoje: só o evento `victory`, sem efeito).
-- Partículas mais ricas: poeira de pouso por material (madeira, pedra), faíscas na batida, splash no mar.
-- Magias e maldições com mais impacto: brilho/rastro na espada do cavaleiro, aura do elemento na peça encantada, explosões com onda de choque, raio com iluminação da cena.
-- Anel de canalização da Gema mais vistoso (partículas subindo para a Gema) e destaque do líder.
-- Pequenos "juice": tremida/escala ao assentar, piscar no topo ao bater recorde, textos flutuantes ("+3 blocos", "Perfeito!").
-- Conferir tudo no modo pixel (estilo retrô).
+### Ajustes de som e efeitos (depois de o jogador testar)
+- Ajustar timbre/volume das receitas de som de ouvido.
+- Intensidade dos efeitos: rastro da espada e partículas de canalização estão sutis.
+- Ideias que ficaram de fora desta rodada: aura do elemento na peça encantada, raio com iluminação da cena, destaque do líder, "+3 blocos", contagem/início da partida.
 
 ## Pendências técnicas registradas
 - Ver "Execution notes" em `docs/superpowers/plans/2026-11-30-corrida-base.md` (enquadramento com 3 IAs em 4:3, clarão do raio da IA na visão solo, destroços do desmoronamento, etc.).
-- Celular com 1 IA (orçamento da IA por quadro) ainda não verificado num aparelho real.
+- Celular com 1 IA (orçamento da IA por quadro) ainda não verificado num aparelho real — incluindo áudio (desbloqueio no iPhone) e a escala automática de resolução.
 - Arte final dos personagens e construções no PixelLab.

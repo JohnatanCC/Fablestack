@@ -67,7 +67,6 @@ export type GameEvent =
   | { type: 'curseHit' }
   | { type: 'liquefy'; points: { x: number; y: number }[] }
   | { type: 'curseReady'; curse: Curse }
-  | { type: 'curseReady'; curse: Curse }
   | { type: 'curseSent'; curse: Curse }
   | { type: 'curseCast'; curse: Curse; blocked: boolean; target?: { x: number; y: number } }
   | { type: 'lightning'; x: number; y: number }
