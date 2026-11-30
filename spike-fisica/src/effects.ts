@@ -184,14 +184,26 @@ export class Effects {
   }
 
   drawDust(ctx: CanvasRenderingContext2D, toX: (x: number) => number, toY: (y: number) => number, ppu: number) {
+    // cor fixa (em cache) por partícula + globalAlpha: nada de montar rgba() a cada partícula
+    let style = '';
     for (const pf of this.puffs) {
       const t = pf.life / pf.max; // 1 -> 0
-      const r = pf.size * (pf.grow ? 1.6 - 0.6 * t : t) * ppu;
-      ctx.fillStyle = `rgba(${pf.color},${((pf.grow ? 0.55 : 0.95) * t).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(toX(pf.x), toY(pf.y), Math.max(1, r), 0, Math.PI * 2);
-      ctx.fill();
+      const r = Math.max(1, pf.size * (pf.grow ? 1.6 - 0.6 * t : t) * ppu);
+      ctx.globalAlpha = (pf.grow ? 0.55 : 0.95) * t;
+      const c = rgbStyle(pf.color);
+      if (c !== style) ctx.fillStyle = style = c;
+      const x = toX(pf.x), y = toY(pf.y);
+      if (r < SMALL_PUFF_PX) {
+        // partícula pequena: um quadrado de área parecida custa bem menos que um arco
+        const s = r * 1.77;
+        ctx.fillRect(x - s / 2, y - s / 2, s, s);
+      } else {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+    ctx.globalAlpha = 1;
   }
 
   clear() {
@@ -199,6 +211,16 @@ export class Effects {
     this.puffs = [];
     this.shakeT = 0;
   }
+}
+
+/** raio (px) abaixo do qual a partícula vira fillRect */
+const SMALL_PUFF_PX = 2.5;
+const rgbCache = new Map<string, string>();
+/** "r,g,b" → "rgb(r,g,b)", montado uma vez por cor */
+function rgbStyle(color: string) {
+  let s = rgbCache.get(color);
+  if (!s) rgbCache.set(color, (s = `rgb(${color})`));
+  return s;
 }
 
 function hexToRgb(hex: string) {

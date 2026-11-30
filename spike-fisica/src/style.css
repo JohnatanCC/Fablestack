@@ -6,7 +6,8 @@ canvas.pixel { image-rendering: pixelated; }
 #hud { position: fixed; top: 10px; left: 10px; background: rgba(20,15,40,.65); padding: 8px 12px; border-radius: 8px; font-size: 13px; line-height: 1.6; pointer-events: none; }
 #hud small { opacity: .7; }
 .stable .bar { display: inline-block; width: 80px; height: 8px; background: rgba(255,255,255,.2); border-radius: 4px; vertical-align: middle; overflow: hidden; }
-.stable .bar i { display: block; height: 100%; width: 0; background: #ffd75a; }
+/* largura via transform (scaleX), atualizada pelo JS sem causar layout */
+.stable .bar i { display: block; height: 100%; width: 100%; background: #ffd75a; transform-origin: 0 50%; transform: scaleX(0); }
 
 #panel-toggle { position: fixed; top: 10px; right: 10px; width: 40px; height: 40px; border-radius: 8px; border: 0; background: rgba(20,15,40,.75); color: #fff; font-size: 20px; cursor: pointer; z-index: 6; }
 #panel { position: fixed; top: 58px; right: 10px; bottom: 10px; width: 280px; overflow-y: auto; background: rgba(20,15,40,.9); border-radius: 10px; padding: 10px 12px; font-size: 12px; z-index: 6; }
@@ -32,7 +33,13 @@ canvas.pixel { image-rendering: pixelated; }
 
 /* ---------- ícone de magia sobre o cavaleiro ---------- */
 #spell-badge, #curse-badge { position: fixed; left: 0; top: 0; width: 46px; height: 46px; border-radius: 50%; z-index: 2;
-  display: grid; place-items: center; background: rgba(25,18,45,.8); box-shadow: 0 2px 6px rgba(0,0,0,.35); cursor: pointer; }
+  display: grid; place-items: center; background: rgba(25,18,45,.8); box-shadow: 0 2px 6px rgba(0,0,0,.35); cursor: pointer;
+  will-change: transform; }
+/* animações decorativas: só transform/opacity (translate/rotate/scale), e pausadas quando o ícone
+   está escondido (--run vem do JS e é herdado pelos filhos e pseudo-elementos) */
+#spell-badge, #curse-badge, #spell-badge *, #curse-badge *,
+#spell-badge::before, #spell-badge::after, #curse-badge::before, #curse-badge::after,
+#spell-badge *::before, #spell-badge *::after, #curse-badge *::before, #curse-badge *::after { animation-play-state: var(--run, running); }
 #spell-badge.charging, #curse-badge.charging { background:
   radial-gradient(circle, rgba(25,18,45,.9) 58%, transparent 60%),
   conic-gradient(#ffd75a var(--p, 0deg), rgba(255,255,255,.15) 0); cursor: default; }
@@ -46,7 +53,7 @@ canvas.pixel { image-rendering: pixelated; }
 #spell-badge.ready, #curse-badge.ready { animation: badge-pop .35s ease-out, badge-bob 1.6s ease-in-out .35s infinite; border: 2px solid rgba(255,255,255,.7); }
 #spell-badge.ready.arcane, #curse-badge.ready.arcane { border-color: #c07bff; box-shadow: 0 0 12px 3px rgba(192,123,255,.75); }
 #spell-badge.ready.arcane::after, #curse-badge.ready.arcane::after { content: ""; position: absolute; inset: -7px; border-radius: 50%;
-  border: 2px dashed rgba(220,180,255,.8); animation: spin 4s linear infinite; }
+  border: 2px dashed rgba(220,180,255,.8); animation: spin 4s linear infinite; will-change: transform; }
 @keyframes badge-pop { 0% { scale: .3; } 70% { scale: 1.2; } 100% { scale: 1; } }
 @keyframes badge-bob { 50% { translate: 0 -3px; } }
 @keyframes spin { to { rotate: 360deg; } }
@@ -55,7 +62,7 @@ canvas.pixel { image-rendering: pixelated; }
 
 /* Ar: redemoinho */
 .ic-air { border-radius: 50%; border: 3px solid transparent; border-top-color: #e8f8ff; border-right-color: #bfeaff;
-  animation: spin 1.2s linear infinite; }
+  animation: spin 1.2s linear infinite; will-change: transform; }
 .ic-air::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 3px solid transparent;
   border-bottom-color: #e8f8ff; border-left-color: #bfeaff; }
 .ic-air::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; }
@@ -98,8 +105,9 @@ canvas.pixel { image-rendering: pixelated; }
 #racebar .gem { position: absolute; left: 50%; top: -4px; width: 18px; height: 18px; margin-left: -9px; rotate: 45deg; border-radius: 3px;
   background: linear-gradient(135deg, #e8fbff, #3cc6f0); box-shadow: 0 0 10px 2px rgba(120,220,255,.7); }
 #racebar .track { position: absolute; left: 50%; top: 22px; bottom: 0; width: 6px; margin-left: -3px; border-radius: 3px; background: rgba(20,15,40,.65); border: 1px solid rgba(255,255,255,.25); }
-#racebar canvas { position: absolute; left: 50%; width: 28px; height: 28px; margin: 0 0 0 -14px; border-radius: 50%; background: rgba(20,15,40,.75);
-  transition: top .25s ease-out; }
+/* posição vertical só por transform (o JS escreve translateY) */
+#racebar canvas { position: absolute; left: 50%; top: 0; width: 28px; height: 28px; margin: 0 0 0 -14px; border-radius: 50%; background: rgba(20,15,40,.75);
+  transition: transform .25s ease-out; will-change: transform; }
 #racebar canvas.me { outline: 2px solid #ffd75a; z-index: 2; }
 
 #end-screen { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(15,10,30,.55); }

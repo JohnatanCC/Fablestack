@@ -12,6 +12,7 @@ import { Music, nearGem } from './music';
 import { CAST_TIME, KnightState, swordTip } from './knight';
 import { ARCANE_COLOR, ELEMENT_COLOR, ELEMENT_NAME, Element } from './spells';
 import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
+import { AdaptiveScale, baseDpr } from './quality';
 
 const params = loadParams();
 const controls = new Controls();
@@ -84,13 +85,31 @@ let paused = false;
 
 const $ = (id: string) => document.getElementById(id)!;
 
+/** escala adaptativa da resolução (só no modo normal; o modo pixel tem resolução fixa) */
+const quality = new AdaptiveScale();
+
+/**
+ * Tamanho do backing store: razão de pixels do aparelho limitada a ~2,1 M pixels, vezes a escala
+ * adaptativa. O mundo é desenhado em função de canvas.width/height e o CSS estica o canvas para a
+ * janela inteira, então a conversão mundo→tela e o ícone de magia (em px CSS) não dependem disso.
+ */
 function resize() {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  canvas.width = Math.round(innerWidth * dpr);
-  canvas.height = Math.round(innerHeight * dpr);
+  const scale = pixelMode ? 1 : quality.scale;
+  const dpr = baseDpr(innerWidth, innerHeight, devicePixelRatio) * scale;
+  const w = Math.max(1, Math.round(innerWidth * dpr));
+  const h = Math.max(1, Math.round(innerHeight * dpr));
+  // só redimensiona se mudou (redimensionar zera o canvas e o estado do contexto)
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
   // resolução baixa fixa de 270 linhas no modo pixel
-  low.height = 270;
-  low.width = Math.round(270 * (innerWidth / innerHeight));
+  const lw = Math.round(270 * (innerWidth / innerHeight));
+  if (low.height !== 270 || low.width !== lw) {
+    low.height = 270;
+    low.width = lw;
+  }
+  quality.resetWindow();
 }
 addEventListener('resize', resize);
 resize();
@@ -213,6 +232,9 @@ $('b-pixel').onclick = () => {
   pixelMode = !pixelMode;
   canvas.classList.toggle('pixel', pixelMode);
   toggleBtn('b-pixel', pixelMode);
+  // ao sair do modo pixel o contexto principal volta a suavizar imagens
+  if (!pixelMode) ctx.imageSmoothingEnabled = true;
+  resize();
 };
 $('b-defaults').onclick = () => {
   Object.assign(params, DEFAULTS);
@@ -247,8 +269,11 @@ let fpsN = 0;
 const approach = (v: number, target: number, k: number) => v + (target - v) * k;
 
 function frame(now: number) {
-  const elapsed = Math.min(0.1, (now - last) / 1000);
+  const gapMs = now - last;
+  const elapsed = Math.min(0.1, gapMs / 1000);
   last = now;
+  // escala adaptativa: usa o intervalo deste quadro e o trabalho de JS do quadro anterior
+  if (!pixelMode && quality.sample(gapMs, lastWorkMs)) resize();
 
   if (!paused) {
     acc += elapsed * params.timeScale;
@@ -322,34 +347,70 @@ function frame(now: number) {
     render(ctx, canvas.width, canvas.height, match, view, fx);
   }
 
-  updateBadge();
+  fpsN++;
+  fpsT += elapsed;
+  updateBadge(now);
   raceBar.update(match, params.gemHeight);
+  if (now - hudAt >= HUD_INTERVAL_MS) {
+    hudAt = now;
+    updateHud();
+  }
+  lastWorkMs = performance.now() - now;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------- HUD e textos (no máx. 10× por segundo, só escreve o que mudou) ----------
+const HUD_INTERVAL_MS = 100;
+let hudAt = -Infinity;
+let lastWorkMs = 0;
+const textCache = new Map<string, string>();
+function setText(id: string, value: string) {
+  if (textCache.get(id) === value) return;
+  textCache.set(id, value);
+  $(id).textContent = value;
+}
+const styleCache = new Map<string, string>();
+/** muda uma propriedade de estilo só quando o valor muda */
+function setStyle(el: HTMLElement, prop: string, value: string) {
+  const k = el.id + '|' + prop;
+  if (styleCache.get(k) === value) return;
+  styleCache.set(k, value);
+  el.style.setProperty(prop, value);
+}
+
+let endShown = false;
+function updateHud() {
   const ended = match.state === 'ended' && match.winner !== null;
-  $('end-screen').classList.toggle('hidden', !ended);
+  if (ended !== endShown) {
+    endShown = ended;
+    $('end-screen').classList.toggle('hidden', !ended);
+  }
   if (ended) {
     const w = match.winner!;
-    $('end-title').textContent = w.human ? 'Vitória!' : `Derrota — a ${ANIMAL_PT[w.animal]} canalizou a Gema`;
-    $('end-sub').textContent = w.human ? 'Você canalizou a Gema' : '';
+    setText('end-title', w.human ? 'Vitória!' : `Derrota — a ${ANIMAL_PT[w.animal]} canalizou a Gema`);
+    setText('end-sub', w.human ? 'Você canalizou a Gema' : '');
   }
 
   // HUD (tabuleiro do jogador humano)
   const game = match.human.board;
-  $('h-height').textContent = game.towerTop.toFixed(1);
-  $('h-best').textContent = game.bestHeight.toFixed(1);
-  $('h-placed').textContent = String(game.placedCount);
-  $('h-lost').textContent = String(game.lost);
-  $('h-next').textContent = game.next.label;
-  $('h-impact').textContent = game.lastImpact.toFixed(1);
+  setText('h-height', game.towerTop.toFixed(1));
+  setText('h-best', game.bestHeight.toFixed(1));
+  setText('h-placed', String(game.placedCount));
+  setText('h-lost', String(game.lost));
+  setText('h-next', game.next.label);
+  setText('h-impact', game.lastImpact.toFixed(1));
   const st = Math.min(game.stableTime, 3);
-  $('h-stable').style.width = `${(st / 3) * 100}%`;
-  $('h-stable-s').textContent = `${game.stableTime.toFixed(1)}s`;
+  // barra de estabilidade por transform (sem layout)
+  setStyle($('h-stable'), 'transform', `scaleX(${(st / 3).toFixed(3)})`);
+  setText('h-stable-s', `${game.stableTime.toFixed(1)}s`);
   const sp = game.spells;
-  $('h-spell').textContent =
+  setText('h-spell',
     (sp.slot ? `${ELEMENT_NAME[sp.slot.element]}${sp.slot.arcane ? ' arcano' : ''} pronto (J)`
       : game.curses.slot ? '—' : 'nenhum') +
     ` · troca em ${Math.ceil(params.spellInterval - match.magicCharge)}s → ${match.nextIsCurse ? 'maldição' : `feitiço ${match.spellsSinceCurse + 1}/3`}` +
     (sp.bubbleTime > 0 ? ` · bolha ${Math.ceil(sp.bubbleTime)}s` : '') +
-    (sp.queued ? ` · próximas ${sp.queued.count}: ${ELEMENT_NAME[sp.queued.element]}` : '');
+    (sp.queued ? ` · próximas ${sp.queued.count}: ${ELEMENT_NAME[sp.queued.element]}` : ''));
   const cu = game.curses;
   const active: string[] = [];
   if (cu.quakeTime > 0) active.push(`terremoto ${cu.quakeTime.toFixed(1)}s`);
@@ -357,26 +418,23 @@ function frame(now: number) {
   if (cu.weedTime > 0) active.push(`erva ${cu.weedTime.toFixed(1)}s`);
   if (cu.stormTime > 0) active.push(`tempestade ${cu.stormTime.toFixed(1)}s`);
   if (cu.soapQueued > 0 || game.active?.soap) active.push(`sabão (+${cu.soapQueued})`);
-  $('h-curse').textContent =
+  setText('h-curse',
     (cu.slot ? `${cu.slot.arcane ? ARCANE_CURSE_NAME[cu.slot.element] : CURSE_NAME[cu.slot.element]} pronta (J)` : '—') +
-    (active.length ? ' · ' + active.join(' · ') : '');
-  fpsN++;
-  fpsT += elapsed;
+    (active.length ? ' · ' + active.join(' · ') : ''));
   if (fpsT > 0.5) {
     const bodies = match.players.reduce((n, pl) => n + pl.board.placed.size, 0);
-    $('h-fps').textContent = `${Math.round(fpsN / fpsT)} fps · ${bodies} corpos · ${game.stickPoints.length} pontos de aderência`;
+    const res = pixelMode ? '' : ` · ${canvas.width}×${canvas.height}`;
+    setText('h-fps', `${Math.round(fpsN / fpsT)} fps${res} · ${bodies} corpos · ${game.stickPoints.length} pontos de aderência`);
     fpsN = 0;
     fpsT = 0;
   }
-
-  requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
 
 // ---------- ícone de magia sobre a cabeça do cavaleiro do jogador ----------
 let badgeKey = '';
 let curseKey = '';
-function updateBadge() {
+let ringAt = -Infinity;
+function updateBadge(now: number) {
   const game = match.human.board;
   const badge = $('spell-badge');
   const k = view.knights[match.human.index];
@@ -384,7 +442,9 @@ function updateBadge() {
   const ppuCss = innerHeight / cam.viewHeight;
   const sx = innerWidth / 2 + (k.x - cam.x + fx.shakeX) * ppuCss;
   const sy = innerHeight / 2 - (k.y + 2.75 + fx.shakeY - cam.y) * ppuCss;
-  badge.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
+  // posição só por transform, e só quando muda (arredondada a 0,1 px)
+  const pos = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+  setStyle(badge, 'transform', pos);
   const s = game.spells.slot;
   const key = s ? `${s.element}:${s.arcane}` : 'charging';
   if (key !== badgeKey) {
@@ -393,14 +453,23 @@ function updateBadge() {
     $('spell-icon').className = s ? `ic ic-${s.element}` : 'ic';
     badge.title = s ? `${ELEMENT_NAME[s.element]}${s.arcane ? ' arcano' : ''} — aperte J` : '';
   }
-  badge.style.setProperty('--p', `${match.magicRatio * 360}deg`);
+  // anel de carga (conic-gradient repinta o ícone): no máx. 10× por segundo, em graus inteiros
+  const cb = $('curse-badge');
+  if (now - ringAt >= HUD_INTERVAL_MS) {
+    ringAt = now;
+    const ring = `${Math.round(match.magicRatio * 360)}deg`;
+    setStyle(badge, '--p', ring);
+    setStyle(cb, '--p', ring);
+  }
 
   // um ícone só: quando a magia guardada é maldição, o ícone de maldição toma o lugar
-  const cb = $('curse-badge');
-  cb.style.setProperty('--p', `${match.magicRatio * 360}deg`);
-  cb.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
-  badge.style.visibility = game.curses.slot ? 'hidden' : 'visible';
-  cb.style.visibility = game.curses.slot ? 'visible' : 'hidden';
+  setStyle(cb, 'transform', pos);
+  // o ícone escondido também pausa suas animações (--run é lido pelo CSS)
+  const curse = !!game.curses.slot;
+  setStyle(badge, 'visibility', curse ? 'hidden' : 'visible');
+  setStyle(badge, '--run', curse ? 'paused' : 'running');
+  setStyle(cb, 'visibility', curse ? 'visible' : 'hidden');
+  setStyle(cb, '--run', curse ? 'running' : 'paused');
   const c = game.curses.slot;
   const ckey = c ? `${c.element}:${c.arcane}` : 'charging';
   if (ckey !== curseKey) {
@@ -412,4 +481,4 @@ function updateBadge() {
 }
 
 // expõe para depuração no console
-Object.assign(window as unknown as Record<string, unknown>, { match, fx, view, music });
+Object.assign(window as unknown as Record<string, unknown>, { match, fx, view, music, quality });
