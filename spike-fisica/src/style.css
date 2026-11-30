@@ -50,10 +50,10 @@ canvas.pixel { image-rendering: pixelated; }
 #curse-badge.ready { background:
   radial-gradient(circle, rgba(60,10,22,.92) 58%, transparent 60%),
   conic-gradient(rgba(255,77,106,.85) var(--p, 0deg), rgba(255,255,255,.12) 0); }
-#spell-badge.ready, #curse-badge.ready { animation: badge-pop .35s ease-out, badge-bob 1.6s ease-in-out .35s infinite; border: 2px solid rgba(255,255,255,.7); }
+#spell-badge.ready, #curse-badge.ready { animation: badge-pop .35s ease-out, badge-bob 1.6s ease-in-out .35s infinite; animation-play-state: var(--run, running); border: 2px solid rgba(255,255,255,.7); }
 #spell-badge.ready.arcane, #curse-badge.ready.arcane { border-color: #c07bff; box-shadow: 0 0 12px 3px rgba(192,123,255,.75); }
 #spell-badge.ready.arcane::after, #curse-badge.ready.arcane::after { content: ""; position: absolute; inset: -7px; border-radius: 50%;
-  border: 2px dashed rgba(220,180,255,.8); animation: spin 4s linear infinite; will-change: transform; }
+  border: 2px dashed rgba(220,180,255,.8); animation: spin 4s linear infinite; animation-play-state: var(--run, running); will-change: transform; }
 @keyframes badge-pop { 0% { scale: .3; } 70% { scale: 1.2; } 100% { scale: 1; } }
 @keyframes badge-bob { 50% { translate: 0 -3px; } }
 @keyframes spin { to { rotate: 360deg; } }
@@ -62,7 +62,7 @@ canvas.pixel { image-rendering: pixelated; }
 
 /* Ar: redemoinho */
 .ic-air { border-radius: 50%; border: 3px solid transparent; border-top-color: #e8f8ff; border-right-color: #bfeaff;
-  animation: spin 1.2s linear infinite; will-change: transform; }
+  animation: spin 1.2s linear infinite; animation-play-state: var(--run, running); will-change: transform; }
 .ic-air::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 3px solid transparent;
   border-bottom-color: #e8f8ff; border-left-color: #bfeaff; }
 .ic-air::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; }
@@ -80,7 +80,7 @@ canvas.pixel { image-rendering: pixelated; }
 
 /* Fogo: chama */
 .ic-fire { width: 20px; height: 20px; margin-top: 4px; border-radius: 50% 0 50% 50%; rotate: 135deg;
-  background: radial-gradient(circle at 60% 40%, #ffe27a, #ff7a2a 55%, #d8361e); animation: flicker .25s ease-in-out infinite alternate; }
+  background: radial-gradient(circle at 60% 40%, #ffe27a, #ff7a2a 55%, #d8361e); animation: flicker .25s ease-in-out infinite alternate; animation-play-state: var(--run, running); }
 .ic-fire::after { content: ""; position: absolute; left: 30%; top: 30%; width: 45%; height: 45%; border-radius: 50% 0 50% 50%; background: #fff3b0; }
 @keyframes flicker { to { scale: 1.08 0.95; } }
 

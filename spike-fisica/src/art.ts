@@ -264,7 +264,13 @@ function pieceSprite(def: PieceDef, u: number): Sprite {
   let byStep = spriteCache.get(def);
   if (!byStep) spriteCache.set(def, (byStep = new Map()));
   let s = byStep.get(step);
-  if (!s) {
+  if (s) {
+    // LRU: o degrau usado vai para o fim da ordem de inserção (o despejo tira o mais antigo)
+    if (byStep.size > 1) {
+      byStep.delete(step);
+      byStep.set(step, s);
+    }
+  } else {
     const su = Math.exp(step * SPRITE_STEP);
     const xs = def.cells.map((c) => c[0]);
     const ys = def.cells.map((c) => c[1]);
