@@ -16,6 +16,7 @@ canvas.pixel { image-rendering: pixelated; }
 .row { margin-bottom: 4px; }
 .row label { display: flex; justify-content: space-between; }
 .row input { width: 100%; }
+.sfx-row { margin-top: 8px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .buttons button { flex: 1 1 45%; padding: 7px 4px; border: 0; border-radius: 6px; background: #4b3d86; color: #fff; cursor: pointer; font-size: 12px; }
 .buttons button.on { background: #8a6be0; }
