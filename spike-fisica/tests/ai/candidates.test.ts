@@ -64,7 +64,7 @@ describe('candidates', () => {
     body.setUserData({ kind: 'piece', def: o, state: 'placed' });
     b.addPlaced(body);
     for (let k = 0; k < 90; k++) b.step(1 / 60, NONE);
-    const c = listCandidates(b, def('I')).find((q) => q.rot === 0 && q.x === 1)!;
+    const c = listCandidates(b, def('I')).find((q) => q.rot === 0 && q.x === 1.5)!;
     expect(c.support).toBe(1);
     expect(c.landY).toBeCloseTo(4, 0);
   });
