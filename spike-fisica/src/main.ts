@@ -113,6 +113,8 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
+// aba escondida/visível: os quadros de recuperação não entram na medição da escala adaptativa
+document.addEventListener('visibilitychange', () => quality.interrupt());
 
 // ---------- painel ----------
 function buildPanel() {

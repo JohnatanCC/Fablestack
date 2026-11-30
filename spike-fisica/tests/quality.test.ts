@@ -54,12 +54,12 @@ describe('AdaptiveScale', () => {
     expect(new AdaptiveScale().scale).toBe(1);
   });
 
-  it('lowers one step per 2 s window when a 60 Hz display drops to 25–33 ms frames', () => {
+  it('lowers one step per 2 s window (after warm-up) when a 60 Hz display drops to 25–33 ms frames', () => {
     const a = new AdaptiveScale();
     const t = until(a, dropping);
     expect(a.scale).toBe(SCALE_STEPS[1]);
-    expect(t).toBeGreaterThan(1.9);
-    expect(t).toBeLessThan(2.2);
+    expect(t).toBeGreaterThan(3.9); // 1ª janela é aquecimento
+    expect(t).toBeLessThan(4.3);
     run(a, 10, dropping);
     expect(a.scale).toBe(SCALE_STEPS[SCALE_STEPS.length - 1]);
   });
@@ -98,7 +98,7 @@ describe('AdaptiveScale', () => {
 
   it('raises lower steps without waiting for the hold on a higher one', () => {
     const a = new AdaptiveScale();
-    run(a, 7, dropping); // desce até 0.6 (degrau 3); bloqueado o 2
+    run(a, 9, dropping); // desce até 0.6 (degrau 3); bloqueado o 2
     expect(a.step).toBe(3);
     // 3→2 está bloqueado por 30 s a partir da última queda
     const t = until(a, steady(VSYNC, 6));
@@ -125,6 +125,49 @@ describe('AdaptiveScale', () => {
     const t = until(a, steady(VSYNC, 4));
     expect(a.step).toBe(0);
     expect(t).toBeLessThan(33);
+  });
+
+  it('jittered 16.7 ms plus one window of 8 ms burst frames never drops', () => {
+    const a = new AdaptiveScale();
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    const jitter: Feed = () => [VSYNC + (rnd() * 2 - 1) * 1.5, 4];
+    expect(run(a, 10, jitter).downs).toBe(0);
+    expect(run(a, 2.05, steady(8, 3)).downs).toBe(0); // rajada curta (uma janela)
+    expect(run(a, 60, jitter).downs).toBe(0);
+    expect(a.scale).toBe(1);
+    expect(a.vsync).toBeCloseTo(VSYNC, 5);
+  });
+
+  it('a 2 s stall followed by 10 catch-up frames of 4 ms does not drop', () => {
+    const a = new AdaptiveScale();
+    run(a, 10, steady(VSYNC));
+    expect(a.sample(2000, 1)).toBe(false);
+    for (let i = 0; i < 10; i++) expect(a.sample(4, 1)).toBe(false);
+    expect(run(a, 60, steady(VSYNC)).downs).toBe(0);
+    expect(a.scale).toBe(1);
+  });
+
+  it('interrupt() (tab hidden/visible) discards the catch-up window', () => {
+    const a = new AdaptiveScale();
+    run(a, 10, steady(VSYNC));
+    a.interrupt();
+    // primeira janela depois da volta é ruim, mas é descartada
+    expect(run(a, 2.1, steady(2 * VSYNC)).downs).toBe(0);
+    expect(run(a, 30, steady(VSYNC)).downs).toBe(0);
+    expect(a.scale).toBe(1);
+  });
+
+  it('a 16.7 ms display with a slightly low estimate (14.5 ms) still raises after recovery', () => {
+    const a = new AdaptiveScale();
+    until(a, dropping);
+    expect(a.step).toBe(1);
+    // quadros de 14,5 / 18,9 ms: média 16,7, percentil baixo 14,5 (fora da tolerância de encaixe)
+    const lowish: Feed = (i) => [i % 2 ? 18.9 : 14.5, 4];
+    const { downs } = run(a, 120, lowish);
+    expect(downs).toBe(0);
+    expect(a.vsync).toBeLessThan(15);
+    expect(a.step).toBe(0);
   });
 
   it('ignores stalls (tab switches) longer than 250 ms', () => {
