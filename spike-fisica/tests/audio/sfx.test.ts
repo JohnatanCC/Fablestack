@@ -85,3 +85,12 @@ describe('recipes', () => {
     expect(RECIPES.rotate.minInterval).toBe(50);
   });
 });
+
+describe('loop restart', () => {
+  it('minInterval 0 lets a loop restart right after release', () => {
+    const g = new VoiceGate(12, () => 0);
+    const id = g.acquire('softDrop', 2, 0)!;
+    g.release(id);
+    expect(g.acquire('softDrop', 2, 0)).not.toBeNull();
+  });
+});

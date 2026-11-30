@@ -113,7 +113,7 @@ export class Sfx {
         this.applyMaster();
       } catch { this.ctx = null; this.master = null; return; }
     }
-    try { if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume(); } catch { /* ignore */ }
+    try { if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {}); } catch { /* ignore */ }
   }
 
   private ready(): boolean { return this.unlocked && !!this.ctx && !!this.master && !this._muted; }
@@ -125,7 +125,9 @@ export class Sfx {
       let handle: Handle | null = null;
       const id = this.gate.acquire(name, o.priority ?? 2, r.minInterval, () => handle?.stop());
       if (id === null) return;
-      handle = this.build(name, r, o, false, () => { this.gate.release(id); });
+      try {
+        handle = this.build(name, r, o, false, () => { this.gate.release(id); });
+      } catch (e) { this.gate.release(id); throw e; }
       this.active.add(handle);
     } catch { /* never let audio break the game */ }
   }
@@ -134,9 +136,12 @@ export class Sfx {
     if (!this.ready() || this.loops.has(key)) return;
     try {
       const r = RECIPES[name];
-      const id = this.gate.acquire(name, o.priority ?? 2, r.minInterval, () => this.stopLoop(key));
+      const id = this.gate.acquire(name, o.priority ?? 2, 0, () => this.stopLoop(key));
       if (id === null) return;
-      const handle = this.build(name, r, o, true, () => { this.gate.release(id); });
+      let handle: Handle;
+      try {
+        handle = this.build(name, r, o, true, () => { this.gate.release(id); });
+      } catch (e) { this.gate.release(id); throw e; }
       this.loops.set(key, { handle, id });
       this.active.add(handle);
     } catch { /* ignore */ }
@@ -249,12 +254,14 @@ export class Sfx {
     }
 
     let stopped = false;
+    let fading = false;
     const finish = () => {
       if (stopped) return;
       stopped = true;
       this.active.delete(handle);
-      try { out.disconnect(); panner?.disconnect(); } catch { /* ignore */ }
       onEnd();
+      const disc = () => { try { out.disconnect(); panner?.disconnect(); } catch { /* ignore */ } };
+      if (fading) setTimeout(disc, 40); else disc();
     };
     const stopAt = (when: number) => {
       for (const n of nodes) { try { n.stop(when); } catch { /* already stopped */ } }
@@ -262,6 +269,7 @@ export class Sfx {
     const handle: Handle = {
       stop: () => {
         if (stopped) return;
+        fading = true;
         const now = ctx.currentTime;
         try {
           out.gain.cancelScheduledValues(now);
