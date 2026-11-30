@@ -47,7 +47,7 @@ describe('cuesFor', () => {
     expect(m({ type: 'hit', points: pts, strength: 1, dir: 1, bodies: [] })).toBe('hit');
     expect(m({ type: 'explode', x: 0, y: 0 })).toBe('explode');
     expect(m({ type: 'meteorHit', x: 0, y: 0 })).toBe('explode');
-    expect(m({ type: 'lightning', x: 0, y: 0 })).toBe('curseLightning');
+    expect(cuesFor({ type: 'lightning', x: 0, y: 0 }, H)).toEqual([]);
     expect(m({ type: 'crumble', x: 0, y: 0, def: PIECES[0] })).toBe('crumble');
     expect(m({ type: 'lost', x: 0, y: 0 })).toBe('lost');
     expect(m({ type: 'bubblePop', x: 0, y: 0 })).toBe('bubblePop');
