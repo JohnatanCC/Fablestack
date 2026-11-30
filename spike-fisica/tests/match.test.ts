@@ -86,7 +86,8 @@ describe('Gem and victory', () => {
 
   it('spawning stops at the Gem line', () => {
     const m = gemMatch();
-    reachGem(m);
+    m.players[1].board.stressTower(4);
+    run(m, 60); // at the line, before the 3 s channel completes and the match ends
     expect(m.players[1].board.spawnPaused).toBe(true);
     expect(m.players[0].board.spawnPaused).toBe(false);
   });
@@ -98,19 +99,19 @@ describe('Gem and victory', () => {
     expect(m.state).toBe('ended');
     expect(m.winner!.index).toBe(1);
     expect(m.events).toContainEqual({ type: 'victory', winner: 1 });
+    for (const pl of m.players) expect(pl.board.spawnPaused).toBe(true);
   });
 
   it('losers shatter', () => {
-    // shatter() throws pieces with Math.random: pin it so every piece flies far right and high
+    // shatter() throws pieces with Math.random: pinned so every piece flies far right and high (kept for determinism)
     const spy = vi.spyOn(Math, 'random').mockReturnValue(0.99);
     try {
       const m = gemMatch();
       m.players[0].board.stressTower(2);
       reachGem(m);
       win(m);
-      m.players[0].board.spawnPaused = true; // isolate the shatter from fresh pieces landing on the island
       run(m, 120);
-      // the 2 stress crates (top ~4) are gone; a piece already falling at the end may still land (~2)
+      // < 3, not < 2: the piece already falling at the end (not despawned) still lands (~2.05); stress crates alone would be ~4
       expect(m.players[0].board.towerTop).toBeLessThan(3);
     } finally {
       spy.mockRestore();

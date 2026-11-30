@@ -117,7 +117,10 @@ export class Match {
         this.state = 'ended';
         this.winner = pl;
         this.events.push({ type: 'victory', winner: pl.index });
-        for (const other of this.players) if (other !== pl) other.board.shatter();
+        for (const other of this.players) {
+          other.board.spawnPaused = true;
+          if (other !== pl) other.board.shatter();
+        }
         return;
       }
     }
