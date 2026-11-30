@@ -1,0 +1,93 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1730; font-family: system-ui, sans-serif; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; }
+canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+canvas.pixel { image-rendering: pixelated; }
+
+#hud { position: fixed; top: 10px; left: 10px; background: rgba(20,15,40,.65); padding: 8px 12px; border-radius: 8px; font-size: 13px; line-height: 1.6; pointer-events: none; }
+#hud small { opacity: .7; }
+.stable .bar { display: inline-block; width: 80px; height: 8px; background: rgba(255,255,255,.2); border-radius: 4px; vertical-align: middle; overflow: hidden; }
+.stable .bar i { display: block; height: 100%; width: 0; background: #ffd75a; }
+
+#panel-toggle { position: fixed; top: 10px; right: 10px; width: 40px; height: 40px; border-radius: 8px; border: 0; background: rgba(20,15,40,.75); color: #fff; font-size: 20px; cursor: pointer; z-index: 3; }
+#panel { position: fixed; top: 58px; right: 10px; bottom: 10px; width: 280px; overflow-y: auto; background: rgba(20,15,40,.9); border-radius: 10px; padding: 10px 12px; font-size: 12px; z-index: 3; }
+#panel.hidden { display: none; }
+#panel h4 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; opacity: .6; }
+.row { margin-bottom: 4px; }
+.row label { display: flex; justify-content: space-between; }
+.row input { width: 100%; }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.buttons button { flex: 1 1 45%; padding: 7px 4px; border: 0; border-radius: 6px; background: #4b3d86; color: #fff; cursor: pointer; font-size: 12px; }
+.buttons button.on { background: #8a6be0; }
+.help { opacity: .6; margin: 10px 0 0; }
+
+#touch { position: fixed; left: 0; right: 0; bottom: 0; display: none; justify-content: space-between; padding: 0 14px calc(14px + env(safe-area-inset-bottom)); pointer-events: none; }
+#touch .side { display: flex; gap: 12px; pointer-events: auto; }
+#touch button { width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5); background: rgba(20,15,40,.45); color: #fff; font-size: 24px; touch-action: none; }
+#touch button.push { width: 52px; height: 52px; align-self: flex-end; font-size: 20px; border-color: rgba(255,200,90,.7); }
+#touch button.on { background: rgba(138,107,224,.7); }
+@media (pointer: coarse) { #touch { display: flex; } }
+
+#rotate-hint { display: none; position: fixed; inset: 0; background: #1c1730; align-items: center; justify-content: center; font-size: 18px; z-index: 10; }
+@media (pointer: coarse) and (orientation: portrait) { #rotate-hint { display: flex; } }
+
+/* ---------- ícone de magia sobre o cavaleiro ---------- */
+#spell-badge, #curse-badge { position: fixed; left: 0; top: 0; width: 46px; height: 46px; border-radius: 50%; z-index: 2;
+  display: grid; place-items: center; background: rgba(25,18,45,.8); box-shadow: 0 2px 6px rgba(0,0,0,.35); cursor: pointer; }
+#spell-badge.charging, #curse-badge.charging { background:
+  radial-gradient(circle, rgba(25,18,45,.9) 58%, transparent 60%),
+  conic-gradient(#ffd75a var(--p, 0deg), rgba(255,255,255,.15) 0); cursor: default; }
+/* com magia guardada, o anel continua mostrando quanto falta para a troca */
+#spell-badge.ready { background:
+  radial-gradient(circle, rgba(25,18,45,.9) 58%, transparent 60%),
+  conic-gradient(rgba(255,215,90,.85) var(--p, 0deg), rgba(255,255,255,.12) 0); }
+#curse-badge.ready { background:
+  radial-gradient(circle, rgba(60,10,22,.92) 58%, transparent 60%),
+  conic-gradient(rgba(255,77,106,.85) var(--p, 0deg), rgba(255,255,255,.12) 0); }
+#spell-badge.ready, #curse-badge.ready { animation: badge-pop .35s ease-out, badge-bob 1.6s ease-in-out .35s infinite; border: 2px solid rgba(255,255,255,.7); }
+#spell-badge.ready.arcane, #curse-badge.ready.arcane { border-color: #c07bff; box-shadow: 0 0 12px 3px rgba(192,123,255,.75); }
+#spell-badge.ready.arcane::after, #curse-badge.ready.arcane::after { content: ""; position: absolute; inset: -7px; border-radius: 50%;
+  border: 2px dashed rgba(220,180,255,.8); animation: spin 4s linear infinite; }
+@keyframes badge-pop { 0% { scale: .3; } 70% { scale: 1.2; } 100% { scale: 1; } }
+@keyframes badge-bob { 50% { translate: 0 -3px; } }
+@keyframes spin { to { rotate: 360deg; } }
+
+.ic { display: block; width: 26px; height: 26px; position: relative; }
+
+/* Ar: redemoinho */
+.ic-air { border-radius: 50%; border: 3px solid transparent; border-top-color: #e8f8ff; border-right-color: #bfeaff;
+  animation: spin 1.2s linear infinite; }
+.ic-air::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 3px solid transparent;
+  border-bottom-color: #e8f8ff; border-left-color: #bfeaff; }
+.ic-air::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #fff; }
+
+/* Terra: pedra com musgo */
+.ic-earth { background: linear-gradient(160deg, #b9a07a, #7d6447 70%); clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%); }
+.ic-earth::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 32%; background: #8fcf4f;
+  clip-path: polygon(50% 0, 95% 75%, 80% 100%, 60% 70%, 45% 100%, 25% 70%, 5% 100%, 5% 75%); }
+.ic-earth::after { content: ""; position: absolute; left: 40%; top: 45%; width: 30%; height: 3px; background: rgba(50,35,20,.6); rotate: 30deg; }
+
+/* Água: gota */
+.ic-water { width: 20px; height: 20px; margin-top: 4px; border-radius: 50% 0 50% 50%; rotate: -45deg;
+  background: radial-gradient(circle at 35% 60%, #bfe3ff, #3c8ff0 70%); }
+.ic-water::after { content: ""; position: absolute; left: 25%; top: 40%; width: 4px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.85); rotate: 45deg; }
+
+/* Fogo: chama */
+.ic-fire { width: 20px; height: 20px; margin-top: 4px; border-radius: 50% 0 50% 50%; rotate: 135deg;
+  background: radial-gradient(circle at 60% 40%, #ffe27a, #ff7a2a 55%, #d8361e); animation: flicker .25s ease-in-out infinite alternate; }
+.ic-fire::after { content: ""; position: absolute; left: 30%; top: 30%; width: 45%; height: 45%; border-radius: 50% 0 50% 50%; background: #fff3b0; }
+@keyframes flicker { to { scale: 1.08 0.95; } }
+
+.buttons.spells button.arc { background: #6b3fa6; }
+
+/* maldição: fundo vermelho-escuro, carga em vermelho e uma "caveirinha" de cantinho */
+#curse-badge { background: rgba(70,10,25,.85); }
+#curse-badge.charging { background:
+  radial-gradient(circle, rgba(60,10,22,.92) 58%, transparent 60%),
+  conic-gradient(#ff4d6a var(--p, 0deg), rgba(255,255,255,.15) 0); }
+#curse-badge.ready { border-color: #ff4d6a; }
+#curse-badge.ready::before { content: ""; position: absolute; right: -3px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 40%, #222 18%, transparent 20%), radial-gradient(circle at 65% 40%, #222 18%, transparent 20%), #f3efe6;
+  border: 2px solid #ff4d6a; }
+#curse-badge .ic { filter: saturate(.7) brightness(.85); }
+.buttons.curses button { background: #7a2234; }
+.buttons.curses button.arc { background: #5a1a4a; }

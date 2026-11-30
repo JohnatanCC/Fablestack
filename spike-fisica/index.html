@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Fablestack — teste de física</title>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div><b>Altura</b> <span id="h-height">0</span> <small>(recorde <span id="h-best">0</span>)</small></div>
+    <div><b>Peças</b> <span id="h-placed">0</span> · <b>Perdidas</b> <span id="h-lost">0</span></div>
+    <div><b>Feitiço</b> <span id="h-spell">-</span></div>
+    <div><b>Maldição</b> <span id="h-curse">-</span></div>
+    <div><b>Próxima</b> <span id="h-next">-</span> · <b>Impacto</b> <span id="h-impact">0</span></div>
+    <div class="stable"><b>Estável</b> <span class="bar"><i id="h-stable"></i></span> <span id="h-stable-s">0.0s</span></div>
+    <div><small id="h-fps"></small></div>
+  </div>
+
+  <button id="panel-toggle" title="Ajustes">⚙</button>
+  <aside id="panel" class="hidden">
+    <div id="sliders"></div>
+    <div class="buttons">
+      <button id="b-reset">Reiniciar</button>
+      <button id="b-pause">Pausar</button>
+      <button id="b-stress">Torre de teste</button>
+      <button id="b-debug">Depuração</button>
+      <button id="b-pixel">Modo pixel</button>
+      <button id="b-defaults">Valores padrão</button>
+      <button id="b-copy">Copiar valores</button>
+    </div>
+    <h4>Magias de teste</h4>
+    <div class="buttons spells">
+      <button data-spell="air">Ar</button>
+      <button data-spell="earth">Terra</button>
+      <button data-spell="water">Água</button>
+      <button data-spell="fire">Fogo</button>
+      <button data-spell="air:arcano" class="arc">Ar arcano</button>
+      <button data-spell="earth:arcano" class="arc">Terra arcana</button>
+      <button data-spell="water:arcano" class="arc">Água arcana</button>
+      <button data-spell="fire:arcano" class="arc">Fogo arcano</button>
+    </div>
+    <h4>Maldições de teste (caem na sua torre)</h4>
+    <div class="buttons curses">
+      <button data-curse="air">Raio</button>
+      <button data-curse="earth">Terremoto</button>
+      <button data-curse="water">Sabão</button>
+      <button data-curse="fire">Bola de fogo</button>
+      <button data-curse="air:arcano" class="arc">Nuvem densa</button>
+      <button data-curse="earth:arcano" class="arc">Erva daninha</button>
+      <button data-curse="water:arcano" class="arc">Tempestade</button>
+      <button data-curse="fire:arcano" class="arc">Meteoros</button>
+    </div>
+    <p class="help">Teclado: ←/→ mover · ↑ ou X girar · Z girar ao contrário · ↓ acelerar · U/I rebater · J magia (feitiço ou maldição)</p>
+  </aside>
+
+  <div id="touch">
+    <div class="side">
+      <button data-btn="left">◀</button>
+      <button data-btn="right">▶</button>
+      <button data-btn="pushL" class="push">⇇</button>
+    </div>
+    <div class="side">
+      <button data-btn="pushR" class="push">⇉</button>
+      <button data-btn="rotCW">⟳</button>
+      <button data-btn="down">▼</button>
+    </div>
+  </div>
+
+  <div id="spell-badge" class="charging"><i id="spell-icon" class="ic"></i></div>
+  <div id="curse-badge" class="curse charging"><i id="curse-icon" class="ic"></i></div>
+
+  <div id="rotate-hint">Gire o celular para a horizontal</div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
