@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Board, type Input, type PieceData } from '../../src/board';
 import { DEFAULTS } from '../../src/config';
 import { PIECES } from '../../src/pieces';
@@ -112,5 +112,47 @@ describe('cloneBoard', () => {
     expect(b.gridX(I_DEF, 0, 0.1)).toBe(0.5);
     // I horizontal (rot 1): 4 wide -> whole-block centers
     expect(b.gridX(I_DEF, 1, 0.1)).toBe(0);
+  });
+});
+
+describe('random isolation', () => {
+  it('Board draws its bag from the injected rng', () => {
+    const seq = (seed: number) => {
+      let a = seed;
+      const rng = () => ((a = (a * 16807) % 2147483647) / 2147483647);
+      const b = new Board({ ...DEFAULTS }, { rng });
+      const out: string[] = [];
+      for (let i = 0; i < 20; i++) out.push(b.bag.next().name);
+      return out.join(',');
+    };
+    const spy = vi.spyOn(Math, 'random');
+    try {
+      expect(seq(7)).toBe(seq(7));
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('cloning and simulating never consume Math.random nor the real board rng', () => {
+    let realCalls = 0;
+    const real = new Board({ ...DEFAULTS }, { rng: () => { realCalls++; return 0.3; } });
+    real.spawnPaused = true;
+    real.stressTower(3);
+    run(real, 30);
+    const before = realCalls;
+    const spy = vi.spyOn(Math, 'random');
+    try {
+      const sim = cloneBoard(real);
+      sim.placeTestPiece(I_DEF, 0, 0, 10, { enchant: 'air' });
+      for (let i = 0; i < 90; i++) sim.step(1 / 30, NONE);
+      sim.shatter();
+      sim.spells.grant();
+      sim.curses.grant();
+      expect(spy).not.toHaveBeenCalled();
+      expect(realCalls).toBe(before);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

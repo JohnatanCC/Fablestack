@@ -8,7 +8,9 @@ import type { FloatIslandData } from '../spells';
  * nada é compartilhado com o tabuleiro real, então simular aqui nunca mexe no jogo.
  */
 export function cloneBoard(real: Board, simParams: Partial<Params> = { substeps: 2 }): Board {
-  const sim = new Board({ ...real.p, ...simParams });
+  // sorteio próprio e fixo: a cópia nunca consome o sorteio do jogo (Math.random ou o do tabuleiro
+  // real), então quantas cópias a IA faz não muda as peças que o jogo sorteia
+  const sim = new Board({ ...real.p, ...simParams }, { rng: cloneRng() });
   sim.spawnPaused = true;
   sim.active = null;
 
@@ -78,4 +80,13 @@ function copyPiece(sim: Board, src: Body): Body {
   }
   dst.setAwake(src.isAwake());
   return dst;
+}
+
+/** gerador fixo (sempre a mesma sequência) para as cópias: simulações reproduzíveis */
+function cloneRng(): () => number {
+  let a = 0x9e3779b9;
+  return () => {
+    a = (Math.imul(a, 1664525) + 1013904223) >>> 0;
+    return a / 4294967296;
+  };
 }

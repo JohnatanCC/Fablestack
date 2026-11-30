@@ -98,7 +98,12 @@ export class Board {
   island!: Body;
   active: Active | null = null;
   placed = new Set<Body>();
-  bag = new Bag();
+  /**
+   * fonte de sorteio deste tabuleiro (saco de peças, magias, maldições, estilhaço). As cópias
+   * da IA recebem a sua própria, para nunca consumir o sorteio do jogo real.
+   */
+  readonly rng: () => number;
+  bag: Bag;
   next: PieceDef;
   spawnTimer = 0.2;
   placedCount = 0;
@@ -120,7 +125,9 @@ export class Board {
   /** peças na ordem em que foram colocadas (para o feitiço de fogo) */
   placedOrder: Body[] = [];
 
-  constructor(public p: Params) {
+  constructor(public p: Params, opts: { rng?: () => number } = {}) {
+    this.rng = opts.rng ?? Math.random;
+    this.bag = new Bag(this.rng);
     this.world = new World({ gravity: { x: 0, y: -p.gravity } });
     this.next = this.bag.next();
     this.buildIsland();
@@ -242,7 +249,7 @@ export class Board {
     this.status.clear();
     this.spells?.reset();
     this.curses?.reset();
-    this.bag = new Bag();
+    this.bag = new Bag(this.rng);
     this.next = this.bag.next();
     this.spawnTimer = 0.2;
     this.spawnPaused = false;
@@ -350,7 +357,7 @@ export class Board {
     for (const b of this.placed) {
       if (!b.isDynamic()) b.setDynamic();
       b.setAwake(true);
-      b.setLinearVelocity({ x: (Math.random() * 2 - 1) * 6, y: 4 + Math.random() * 6 });
+      b.setLinearVelocity({ x: (this.rng() * 2 - 1) * 6, y: 4 + this.rng() * 6 });
     }
     this.events.push({ type: 'explode', x: 0, y: this.towerTop });
   }

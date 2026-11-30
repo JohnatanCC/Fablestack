@@ -84,8 +84,8 @@ export class Spells {
 
   grant(spell?: Spell) {
     if (!spell) {
-      const element = ELEMENTS[Math.floor(Math.random() * ELEMENTS.length)];
-      spell = { element, arcane: Math.random() < this.g.p.arcaneChance };
+      const element = ELEMENTS[Math.floor(this.g.rng() * ELEMENTS.length)];
+      spell = { element, arcane: this.g.rng() < this.g.p.arcaneChance };
     }
     this.slot = spell;
     this.charge = 0;
@@ -167,7 +167,7 @@ export class Spells {
       const pos = body.getPosition();
       const quarter = Math.round(body.getAngle() / (Math.PI / 2)) * (Math.PI / 2);
       g.setBodyDensity(body, g.p.density * 0.5);
-      this.floaties.set(body, { anchorX: pos.x, anchorY: pos.y + FLOAT_LIFT, angle: quarter, t: Math.random() * 6 });
+      this.floaties.set(body, { anchorX: pos.x, anchorY: pos.y + FLOAT_LIFT, angle: quarter, t: this.g.rng() * 6 });
     } else if (enchant === 'earth') {
       // 100% endurecida: vira parte fixa do mundo
       body.setLinearVelocity({ x: 0, y: 0 });
