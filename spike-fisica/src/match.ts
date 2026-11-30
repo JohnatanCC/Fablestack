@@ -1,6 +1,6 @@
 import { Board } from './board';
 import type { Params } from './config';
-import { EMPTY_INPUT, type Controller } from './controllers';
+import { EMPTY_INPUT, type Controller, type Difficulty, type MatchView } from './controllers';
 
 export type Animal = 'cat' | 'fox' | 'rabbit' | 'bear';
 const AI_ANIMALS: Animal[] = ['fox', 'rabbit', 'bear'];
@@ -17,6 +17,7 @@ export interface Player {
 export interface MatchConfig {
   mode: 'race' | 'training';
   aiCount: 1 | 2 | 3;
+  difficulty: Difficulty;
 }
 
 export type MatchEvent = { type: 'victory'; winner: number };
@@ -37,7 +38,7 @@ export class Match {
     private p: Params,
     private cfg: MatchConfig,
     private humanController: Controller,
-    private makeAI: () => Controller,
+    private makeAI: (index: number, difficulty: Difficulty) => Controller,
   ) {
     this.build();
   }
@@ -69,7 +70,7 @@ export class Match {
       const player: Player = {
         index: i,
         board: new Board(this.p),
-        controller: i === 0 ? this.humanController : this.makeAI(),
+        controller: i === 0 ? this.humanController : this.makeAI(i, this.cfg.difficulty),
         animal: i === 0 ? 'cat' : AI_ANIMALS[i - 1],
         human: i === 0,
         channel: 0,
@@ -94,7 +95,12 @@ export class Match {
   step(dt: number) {
     const playing = this.state === 'playing';
     for (const pl of this.players) {
-      pl.board.step(dt, playing ? pl.controller.poll(dt, pl.board) : EMPTY_INPUT);
+      const ctx: MatchView = {
+        opponents: this.players.filter((o) => o !== pl).map((o) => o.board),
+        gemHeight: this.p.gemHeight,
+        timeToSwap: this.p.spellInterval - this.magicCharge,
+      };
+      pl.board.step(dt, playing ? pl.controller.poll(dt, pl.board, ctx) : EMPTY_INPUT);
     }
     if (!playing) return;
     if (this.cfg.mode === 'race') this.updateGem();

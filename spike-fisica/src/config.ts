@@ -30,6 +30,7 @@ export const DEFAULTS = {
   gemHeight: 30,
   raceMode: 1, // 1 = corrida, 0 = treino (botão do painel)
   aiCount: 1, // 1–3 IAs (botão do painel)
+  aiDifficulty: 1, // 0 fácil, 1 normal, 2 difícil (botão do painel)
 };
 
 export type Params = typeof DEFAULTS;

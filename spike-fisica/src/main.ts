@@ -2,7 +2,7 @@ import './style.css';
 import { DEFAULTS, loadParams, saveParams, SLIDERS, ParamKey } from './config';
 import { Match, type Animal, type MatchConfig } from './match';
 import { RaceBar } from './racebar';
-import { DropAI, HumanController } from './controllers';
+import { DropAI, HumanController, type Difficulty } from './controllers';
 import { cameraTarget, type Cam } from './camera';
 import { Controls } from './input';
 import { isRace, render, View } from './render';
@@ -14,9 +14,13 @@ import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
 const params = loadParams();
 const controls = new Controls();
 /** modo e nº de IAs vêm dos parâmetros salvos (botões do painel) */
+const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];
+const DIFFICULTY_LABELS = ['Fácil', 'Normal', 'Difícil'];
+const difficultyIndex = () => Math.min(2, Math.max(0, Math.round(params.aiDifficulty)));
 const configFromParams = (): MatchConfig => ({
   mode: params.raceMode ? 'race' : 'training',
   aiCount: Math.min(3, Math.max(1, Math.round(params.aiCount))) as 1 | 2 | 3,
+  difficulty: DIFFICULTIES[difficultyIndex()],
 });
 const match = new Match(params, configFromParams(), new HumanController(controls), () => new DropAI());
 const fx = new Effects(params);
@@ -134,6 +138,8 @@ const syncRaceButtons = () => {
   $('b-mode').textContent = `Modo: ${params.raceMode ? 'Corrida' : 'Treino'}`;
   $('b-ais').textContent = `IAs: ${params.aiCount}`;
   ($('b-ais') as HTMLButtonElement).disabled = !params.raceMode;
+  $('b-diff').textContent = `Dificuldade: ${DIFFICULTY_LABELS[difficultyIndex()]}`;
+  ($('b-diff') as HTMLButtonElement).disabled = !params.raceMode;
   toggleBtn('b-solo', view.solo);
 };
 $('b-mode').onclick = () => {
@@ -144,6 +150,12 @@ $('b-mode').onclick = () => {
 };
 $('b-ais').onclick = () => {
   params.aiCount = (params.aiCount % 3) + 1;
+  saveParams(params);
+  syncRaceButtons();
+  restartMatch(configFromParams());
+};
+$('b-diff').onclick = () => {
+  params.aiDifficulty = (difficultyIndex() + 1) % 3;
   saveParams(params);
   syncRaceButtons();
   restartMatch(configFromParams());

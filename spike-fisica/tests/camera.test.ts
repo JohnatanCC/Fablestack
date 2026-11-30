@@ -7,7 +7,7 @@ import { cameraTarget, MAX_VIEW_HEIGHT } from '../src/camera';
 const DT = 1 / 60;
 const idle: Controller = { poll: () => EMPTY_INPUT };
 const mk = (cfg: MatchConfig) => new Match({ ...DEFAULTS }, cfg, idle, () => idle);
-const race = (aiCount: 1 | 2 | 3): MatchConfig => ({ mode: 'race', aiCount });
+const race = (aiCount: 1 | 2 | 3): MatchConfig => ({ mode: 'race', aiCount, difficulty: 'normal' });
 const span = (m: Match, p = DEFAULTS) =>
   m.islandX(m.players.length - 1) - m.islandX(0) + 2 * (p.islandWidth / 2 + 8);
 

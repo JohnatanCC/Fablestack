@@ -1,3 +1,4 @@
+import type { Board } from '../src/board';
 import { describe, it, expect, vi } from 'vitest';
 import { DEFAULTS } from '../src/config';
 import { DropAI, EMPTY_INPUT, type Controller } from '../src/controllers';
@@ -8,26 +9,26 @@ const idle: Controller = { poll: () => EMPTY_INPUT };
 const mk = (cfg: MatchConfig, over: Partial<typeof DEFAULTS> = {}) =>
   new Match({ ...DEFAULTS, ...over }, cfg, idle, () => new DropAI());
 const run = (m: Match, n: number) => { for (let i = 0; i < n; i++) m.step(DT); };
-const race1 = (): MatchConfig => ({ mode: 'race', aiCount: 1 });
+const race1 = (): MatchConfig => ({ mode: 'race', aiCount: 1, difficulty: 'normal' });
 
 describe('Match', () => {
   it('race 1v1 has two players, training has one', () => {
     expect(mk(race1()).players.length).toBe(2);
-    expect(mk({ mode: 'training', aiCount: 1 }).players.length).toBe(1);
+    expect(mk({ mode: 'training', aiCount: 1, difficulty: 'normal' }).players.length).toBe(1);
   });
 
   it('exposes mode and aiCount', () => {
-    const m = mk({ mode: 'race', aiCount: 3 });
+    const m = mk({ mode: 'race', aiCount: 3, difficulty: 'normal' });
     expect(m.mode).toBe('race');
     expect(m.aiCount).toBe(3);
-    m.restart({ mode: 'training', aiCount: 2 });
+    m.restart({ mode: 'training', aiCount: 2, difficulty: 'normal' });
     expect(m.mode).toBe('training');
     expect(m.aiCount).toBe(2);
   });
 
   it('magic clock grants every player at the same time', () => {
     // AIs idle here: DropAI would cast (and empty) its slot on the frame after the grant
-    const m = new Match({ ...DEFAULTS, spellInterval: 1 }, { mode: 'race', aiCount: 2 }, idle, () => idle);
+    const m = new Match({ ...DEFAULTS, spellInterval: 1 }, { mode: 'race', aiCount: 2, difficulty: 'normal' }, idle, () => idle);
     run(m, 61);
     for (const pl of m.players) expect(pl.board.spells.slot).not.toBeNull();
   });
@@ -53,7 +54,7 @@ describe('Match', () => {
   });
 
   it('curse target is the tallest other tower', () => {
-    const m = mk({ mode: 'race', aiCount: 2 });
+    const m = mk({ mode: 'race', aiCount: 2, difficulty: 'normal' });
     m.players[2].board.stressTower(2);
     m.players[1].board.stressTower(1);
     run(m, 60);
@@ -80,7 +81,7 @@ describe('Match', () => {
   });
 
   it('training curse hits own tower', () => {
-    const m = mk({ mode: 'training', aiCount: 1 });
+    const m = mk({ mode: 'training', aiCount: 1, difficulty: 'normal' });
     const b = m.players[0].board;
     b.curses.grant({ element: 'earth', arcane: false });
     b.castMagic();
@@ -170,5 +171,35 @@ describe('Gem and victory', () => {
       expect(pl.channel).toBe(0);
       expect(pl.board.spawnPaused).toBe(false);
     }
+  });
+});
+
+describe('controller context', () => {
+  it('ctx lists the other boards as opponents', () => {
+    let seen: Board[] = [];
+    const spy: Controller = { poll: (_dt, _b, ctx) => { seen = ctx.opponents; return EMPTY_INPUT; } };
+    let i = 0;
+    const m = new Match({ ...DEFAULTS }, { mode: 'race', aiCount: 2, difficulty: 'normal' }, idle,
+      () => (++i === 1 ? spy : idle));
+    m.step(1 / 60);
+    expect(seen).toEqual([m.players[0].board, m.players[2].board]);
+    expect(seen.length).toBe(2);
+    expect(seen[0]).toBe(m.players[0].board);
+    expect(seen[1]).toBe(m.players[2].board);
+  });
+
+  it('ctx.timeToSwap counts down', () => {
+    let t = -1;
+    const spy: Controller = { poll: (_dt, _b, ctx) => { t = ctx.timeToSwap; return EMPTY_INPUT; } };
+    const m = new Match({ ...DEFAULTS }, race1(), spy, () => idle);
+    for (let k = 0; k < 60; k++) m.step(1 / 60);
+    expect(t).toBeCloseTo(DEFAULTS.spellInterval - 1, 1);
+  });
+
+  it('makeAI receives index and difficulty', () => {
+    const calls: [number, string][] = [];
+    new Match({ ...DEFAULTS }, { mode: 'race', aiCount: 2, difficulty: 'normal' }, idle,
+      (index, difficulty) => { calls.push([index, difficulty]); return idle; });
+    expect(calls).toEqual([[1, 'normal'], [2, 'normal']]);
   });
 });
