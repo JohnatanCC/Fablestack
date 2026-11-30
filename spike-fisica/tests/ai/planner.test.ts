@@ -78,3 +78,29 @@ describe('Planner', () => {
     expect(plan(true)).toEqual(plan(false));
   });
 });
+
+describe('Planner step budget', () => {
+  it('work({ steps }) never runs more physics steps than granted and is reproducible', () => {
+    const run = () => {
+      const b = crateTower();
+      const p = new Planner();
+      p.start(b, def('L'), { enchant: null, soap: false }, 8, NO_GEM);
+      const perCall: number[] = [];
+      while (!p.done && perCall.length < 1000) {
+        const s0 = p.steps;
+        p.work({ steps: 25 });
+        perCall.push(p.steps - s0);
+      }
+      expect(p.done).toBe(true);
+      for (const n of perCall) {
+        expect(n).toBeGreaterThan(0);
+        expect(n).toBeLessThanOrEqual(25);
+      }
+      return { calls: perCall.length, ranked: p.ranked().map((q) => [q.c.x, q.c.rot, q.s]) };
+    };
+    const a = run();
+    const b = run();
+    expect(a.calls).toBeGreaterThan(8);
+    expect(b).toEqual(a);
+  });
+});

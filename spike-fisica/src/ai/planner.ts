@@ -8,6 +8,9 @@ import { cloneBoard } from './snapshot';
 /** distância mínima (blocos) entre o centro da peça planejada e a borda da ilha */
 const ISLAND_MARGIN = 0.5;
 
+/** orçamento de um work(): milissegundos de relógio ou passos de física da simulação */
+export type PlanBudget = { ms: number } | { steps: number };
+
 export interface RankedPlan {
   c: Candidate;
   r: SimResult;
@@ -31,6 +34,7 @@ export class Planner {
   /** simulação em andamento (pode atravessar vários work()) e o tempo já gasto nela */
   private current: Simulation | null = null;
   private currentMs = 0;
+  private stepTotal = 0;
 
   start(board: Board, def: PieceDef, opts: { enchant: Element | null; soap: boolean }, n: number, gemHeight: number): void {
     this.def = def;
@@ -56,10 +60,12 @@ export class Planner {
    * avança as simulações até o orçamento acabar (sempre ao menos um passo de física); uma
    * simulação longa continua no próximo work(). true quando todos os candidatos terminaram
    */
-  work(budgetMs: number): boolean {
+  work(budget: number | PlanBudget): boolean {
     if (this.done) return true;
-    const t0 = performance.now();
-    const deadline = t0 + budgetMs;
+    const b = typeof budget === 'number' ? { ms: budget } : budget;
+    // orçamento por relógio (jogo) ou por passos de física (determinístico: testes e bancada)
+    const deadline = 'ms' in b ? performance.now() + b.ms : Infinity;
+    let stepsLeft = 'steps' in b ? Math.max(1, Math.floor(b.steps)) : Infinity;
     do {
       const c = this.queue[this.next];
       const s0 = performance.now();
@@ -67,7 +73,11 @@ export class Planner {
         this.current = new Simulation(this.board!, this.def!, c, this.opts);
         this.currentMs = 0;
       }
-      const finished = this.current.advance(deadline);
+      const before = this.current.steps;
+      const finished = this.current.advance(deadline, stepsLeft);
+      const used = this.current.steps - before;
+      stepsLeft -= used;
+      this.stepTotal += used;
       this.currentMs += performance.now() - s0;
       if (finished) {
         const r = this.current.result();
@@ -76,8 +86,13 @@ export class Planner {
         this.current = null;
         this.next++;
       }
-    } while (!this.done && performance.now() < deadline);
+    } while (!this.done && stepsLeft > 0 && performance.now() < deadline);
     return this.done;
+  }
+
+  /** passos de física simulados desde a criação do planejador */
+  get steps(): number {
+    return this.stepTotal;
   }
 
   /** resultados até agora, do melhor para o pior */

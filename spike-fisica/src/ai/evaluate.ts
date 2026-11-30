@@ -60,6 +60,7 @@ export class Simulation {
   private readonly support: number;
   private fallSteps = 0;
   private settleSteps = 0;
+  private stepCount = 0;
 
   constructor(real: Board, def: PieceDef, c: Candidate, opts: { enchant?: Element | null; soap?: boolean } = {}) {
     this.sim = cloneBoard(real);
@@ -74,15 +75,25 @@ export class Simulation {
     return this.settleSteps >= SETTLE_STEPS;
   }
 
-  /** roda passos até terminar ou até performance.now() passar de deadline (sempre ao menos um); true quando terminou */
-  advance(deadline: number): boolean {
+  /**
+   * roda passos até terminar, até performance.now() passar de deadline ou até gastar maxSteps
+   * passos (sempre ao menos um); true quando terminou
+   */
+  advance(deadline: number, maxSteps = Infinity): boolean {
+    let n = 0;
     do {
       if (this.done) return true;
       if (this.fallSteps < MAX_FALL_STEPS && this.sim.active) this.fallSteps++;
       else this.settleSteps++;
       this.sim.step(DT, EMPTY_INPUT);
-    } while (performance.now() < deadline);
+      this.stepCount++;
+    } while (++n < maxSteps && performance.now() < deadline);
     return this.done;
+  }
+
+  /** passos de física já rodados nesta simulação */
+  get steps(): number {
+    return this.stepCount;
   }
 
   result(): SimResult {
