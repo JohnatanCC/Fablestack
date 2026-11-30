@@ -27,7 +27,8 @@ const RAISE_AFTER_S = 4; // tempo com folga antes de subir
 const HOLD_S = 30; // degrau que falhou fica bloqueado por esse tempo...
 const MAX_HOLD_S = 600; // ...que dobra a cada nova falha logo depois de subir (até 10 min)
 const BOUNCE_S = 10; // cair até 10 s depois de subir = o degrau de cima não aguenta
-const STALL_MS = 250; // intervalos maiores (troca de aba, travada) são ignorados
+const STALL_MS = 250; // intervalos maiores são ignorados (engasgo: só o quadro)
+const LONG_STALL_MS = 1000; // a partir daqui também descarta a janela atual e a seguinte
 
 /**
  * Escala adaptativa em degraus discretos com histerese.
@@ -35,8 +36,9 @@ const STALL_MS = 250; // intervalos maiores (troca de aba, travada) são ignorad
  *   cada janela de 2 s, mediana (alta) dessas janelas nas últimas ~30 s, encostada no refresh
  *   comum mais próximo (144…30 Hz) quando está a até 8%. Telas de 50 Hz ou navegador limitado a
  *   30 fps não contam como lentos, e uma janela isolada de quadros curtos não puxa a estimativa.
- * - Depois de uma travada (intervalo > 250 ms) ou de a aba voltar a ficar visível, a janela atual
- *   e a seguinte são descartadas (os quadros de recuperação não contam).
+ * - Intervalos de 250 ms a 1 s (engasgos) são ignorados um a um. Depois de uma travada longa
+ *   (≥ 1 s) ou de a aba voltar a ficar visível, a janela atual e a seguinte são descartadas (os
+ *   quadros de recuperação não contam).
  * - Baixa um degrau quando o intervalo médio de uma janela passa de 1,25 × o refresh, ou quando o
  *   trabalho de JS ocupa mais de 90% do refresh. Nunca decide com uma única janela medida.
  * - Sobe um degrau depois de ~4 s seguidos sem atraso (≤ 1,15 × refresh ou refresh + 2,5 ms) e
@@ -88,10 +90,13 @@ export class AdaptiveScale {
   /** gapMs: intervalo desde o quadro anterior; workMs: tempo de JS do quadro. true = escala mudou */
   sample(gapMs: number, workMs: number): boolean {
     if (!(gapMs > 0)) return false;
-    if (gapMs > STALL_MS) {
+    // travada longa (aba em segundo plano, máquina suspensa): descarta a janela e a seguinte;
+    // engasgo curto (GC, compilação de shader): só ignora este quadro, a janela continua
+    if (gapMs >= LONG_STALL_MS) {
       this.interrupt();
       return false;
     }
+    if (gapMs > STALL_MS) return false;
     this.gaps.push(gapMs);
     this.workSum += workMs;
     this.winT += gapMs / 1000;

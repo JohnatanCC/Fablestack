@@ -139,11 +139,15 @@ describe('AdaptiveScale', () => {
     expect(a.vsync).toBeCloseTo(VSYNC, 5);
   });
 
-  it('a 2 s stall followed by 10 catch-up frames of 4 ms does not drop', () => {
+  it('a 1.5 s stall followed by 30 catch-up frames of 4 ms does not drop', () => {
+    // 30 quadros de 4 ms numa janela de ~145 quadros são ~21% (> 10%): o percentil baixo dessa
+    // janela seria 4 ms. Com a lógica antiga (mínimo das janelas, sem descartar a recuperação) a
+    // estimativa iria a 4 ms e toda janela seguinte de 16,7 ms (> 1,25 × 4) contaria como lenta,
+    // derrubando a escala em cascata. Agora a janela da recuperação é descartada.
     const a = new AdaptiveScale();
     run(a, 10, steady(VSYNC));
-    expect(a.sample(2000, 1)).toBe(false);
-    for (let i = 0; i < 10; i++) expect(a.sample(4, 1)).toBe(false);
+    expect(a.sample(1500, 1)).toBe(false);
+    for (let i = 0; i < 30; i++) expect(a.sample(4, 1)).toBe(false);
     expect(run(a, 60, steady(VSYNC)).downs).toBe(0);
     expect(a.scale).toBe(1);
   });
@@ -168,6 +172,27 @@ describe('AdaptiveScale', () => {
     expect(downs).toBe(0);
     expect(a.vsync).toBeLessThan(15);
     expect(a.step).toBe(0);
+  });
+
+  it('overloaded device (~80 ms frames, 300 ms hitch every 1.5 s) still lowers', () => {
+    // engasgos de 250 ms a 1 s só pulam o quadro: as janelas continuam fechando.
+    // Com todos os quadros em ~80 ms o refresh estimado também fica em ~80 ms, então quem
+    // acusa a sobrecarga é o trabalho de JS (~75 ms, > 90% do quadro).
+    const a = new AdaptiveScale();
+    let t = 0;
+    const overloaded: Feed = () => {
+      t += 80;
+      if (t >= 1500) {
+        t = 0;
+        return [300, 75];
+      }
+      return [80, 75];
+    };
+    const tDrop = until(a, overloaded, 30);
+    expect(a.step).toBe(1);
+    expect(tDrop).toBeLessThan(7);
+    run(a, 20, overloaded);
+    expect(a.scale).toBe(SCALE_STEPS[SCALE_STEPS.length - 1]);
   });
 
   it('ignores stalls (tab switches) longer than 250 ms', () => {
