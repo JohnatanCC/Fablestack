@@ -1,0 +1,121 @@
+import { Board } from './board';
+import type { Params } from './config';
+import { EMPTY_INPUT, type Controller } from './controllers';
+
+export type Animal = 'cat' | 'fox' | 'rabbit' | 'bear';
+const AI_ANIMALS: Animal[] = ['fox', 'rabbit', 'bear'];
+
+export interface Player {
+  index: number;
+  board: Board;
+  controller: Controller;
+  animal: Animal;
+  human: boolean;
+  channel: number;
+}
+
+export interface MatchConfig {
+  mode: 'race' | 'training';
+  aiCount: 1 | 2 | 3;
+}
+
+export type MatchEvent = { type: 'victory'; winner: number };
+
+export const ISLAND_SPACING = 20;
+export const CHANNEL_TIME = 3;
+export const SPELLS_PER_CURSE = 3;
+
+export class Match {
+  players: Player[] = [];
+  state: 'playing' | 'ended' = 'playing';
+  winner: Player | null = null;
+  magicCharge = 0;
+  spellsSinceCurse = 0;
+  events: MatchEvent[] = [];
+
+  constructor(
+    private p: Params,
+    private cfg: MatchConfig,
+    private humanController: Controller,
+    private makeAI: () => Controller,
+  ) {
+    this.build();
+  }
+
+  get human(): Player {
+    return this.players[0];
+  }
+
+  get magicRatio(): number {
+    return Math.min(1, this.magicCharge / this.p.spellInterval);
+  }
+
+  get nextIsCurse(): boolean {
+    return this.spellsSinceCurse >= SPELLS_PER_CURSE;
+  }
+
+  private build() {
+    this.players = [];
+    const count = this.cfg.mode === 'training' ? 1 : 1 + this.cfg.aiCount;
+    for (let i = 0; i < count; i++) {
+      const player: Player = {
+        index: i,
+        board: new Board(this.p),
+        controller: i === 0 ? this.humanController : this.makeAI(),
+        animal: i === 0 ? 'cat' : AI_ANIMALS[i - 1],
+        human: i === 0,
+        channel: 0,
+      };
+      if (this.cfg.mode === 'race') {
+        player.board.onCurseCast = (c) => { this.curseTarget(player)?.board.receiveCurse(c); };
+      }
+      this.players.push(player);
+    }
+  }
+
+  restart(cfg?: MatchConfig) {
+    if (cfg) this.cfg = cfg;
+    this.build();
+    this.magicCharge = 0;
+    this.spellsSinceCurse = 0;
+    this.state = 'playing';
+    this.winner = null;
+    this.events = [];
+  }
+
+  step(dt: number) {
+    const playing = this.state === 'playing';
+    for (const pl of this.players) {
+      pl.board.step(dt, playing ? pl.controller.poll(dt, pl.board) : EMPTY_INPUT);
+    }
+    if (!playing) return;
+    this.magicCharge += dt;
+    if (this.magicCharge >= this.p.spellInterval) {
+      this.magicCharge = 0;
+      for (const pl of this.players) {
+        pl.board.spells.slot = null;
+        pl.board.curses.slot = null;
+      }
+      if (this.nextIsCurse) {
+        for (const pl of this.players) pl.board.curses.grant();
+        this.spellsSinceCurse = 0;
+      } else {
+        for (const pl of this.players) pl.board.spells.grant();
+        this.spellsSinceCurse++;
+      }
+    }
+  }
+
+  curseTarget(from: Player): Player | null {
+    let best: Player | null = null;
+    for (const pl of this.players) {
+      if (pl === from) continue;
+      if (!best || pl.board.towerTop > best.board.towerTop) best = pl;
+    }
+    return best;
+  }
+
+  islandX(index: number): number {
+    return index * ISLAND_SPACING;
+  }
+}
