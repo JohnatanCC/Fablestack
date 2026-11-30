@@ -182,6 +182,30 @@ describe('AIController', () => {
     });
   }, 60_000);
 
+  it('periodic replan counts from when the plan finished, not from when it started', () => {
+    withSeed(21, () => {
+      const b = new Board({ ...DEFAULTS, gemHeight: 60 });
+      const ai = new AIController('normal', mulberry32(4));
+      const wait: MatchView = { opponents: [], gemHeight: 60, timeToSwap: 30, mayThink: false };
+      const think: MatchView = { ...wait, mayThink: true };
+      let f = 0;
+      while (!b.active && f++ < 60) b.step(DT, EMPTY_INPUT);
+      expect(b.active).not.toBeNull();
+      // sem a vez de pensar por 2,5 s (a peça fica parada: o tabuleiro não avança)
+      for (let i = 0; i < 150; i++) ai.poll(DT, b, wait);
+      expect(ai.planner.starts).toBe(1);
+      expect(ai.planner.done).toBe(false);
+      for (let i = 0; i < 600 && !ai.planner.done; i++) ai.poll(DT, b, think);
+      expect(ai.planner.done).toBe(true);
+      expect(ai.plan).not.toBeNull();
+      // logo depois de terminar não refaz o plano; só 2 s depois do fim
+      for (let i = 0; i < 110; i++) ai.poll(DT, b, think);
+      expect(ai.planner.starts).toBe(1);
+      for (let i = 0; i < 20; i++) ai.poll(DT, b, think);
+      expect(ai.planner.starts).toBe(2);
+    });
+  }, 30_000);
+
   describe('magic', () => {
     const ctx: MatchView = { opponents: [], gemHeight: 60, timeToSwap: 30 };
 

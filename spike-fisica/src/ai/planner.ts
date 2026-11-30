@@ -3,6 +3,7 @@ import type { PieceDef } from '../pieces';
 import type { Element } from '../spells';
 import { listCandidates, type Candidate } from './candidates';
 import { score, Simulation, type SimResult } from './evaluate';
+import { cloneBoard } from './snapshot';
 
 /** distância mínima (blocos) entre o centro da peça planejada e a borda da ilha */
 const ISLAND_MARGIN = 0.5;
@@ -32,7 +33,6 @@ export class Planner {
   private currentMs = 0;
 
   start(board: Board, def: PieceDef, opts: { enchant: Element | null; soap: boolean }, n: number, gemHeight: number): void {
-    this.board = board;
     this.def = def;
     this.opts = { ...opts };
     this.gemHeight = gemHeight;
@@ -41,6 +41,11 @@ export class Planner {
     const reach = board.p.islandWidth / 2 - ISLAND_MARGIN;
     this.queue = listCandidates(board, def).filter((c) => Math.abs(c.x) <= reach + 1e-6)
       .sort((a, b) => b.probe - a.probe).slice(0, n);
+    // retrato congelado da torre neste instante: todos os candidatos do plano são simulados a
+    // partir dele (mesma torre, mesma altura de base), mesmo que a simulação atravesse vários
+    // quadros e a torre real se mexa nesse meio-tempo. Nunca é alterado: cada Simulation
+    // clona dele o seu próprio mundo.
+    this.board = this.queue.length ? cloneBoard(board) : null;
     this.next = 0;
     this.current = null;
     this.results = [];

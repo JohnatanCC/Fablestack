@@ -40,7 +40,8 @@ export class AIController implements Controller {
   /** plano anterior da mesma peça: seguido durante o tempo de reação do novo */
   private previous: ChosenPlan | null = null;
   private sincePick = 0;
-  private sincePlanStart = 0;
+  /** segundos desde que o plano atual terminou (o relógio para enquanto ele é calculado) */
+  private sincePlanDone = 0;
   private body: Body | null = null;
   private lastY = 0;
   private lastLost = 0;
@@ -91,14 +92,15 @@ export class AIController implements Controller {
       replan = true;
     }
     this.lastY = y;
-    this.sincePlanStart += dt;
-    // replanejamento periódico só enquanto ainda dá tempo de mudar de ideia, e só depois de o
-    // plano anterior terminar (senão um plano lento, dividido com outras IAs, nunca acabaria)
-    if (this.sincePlanStart >= REPLAN_EVERY && this.planner.done && !this.committed(y)) replan = true;
+    // o relógio do replanejamento periódico só anda com o plano já terminado: conta a partir do
+    // fim do plano, então um plano lento (dividido com outras IAs) não é refeito logo ao acabar
+    if (this.planner.done) this.sincePlanDone += dt;
+    // replanejamento periódico só enquanto ainda dá tempo de mudar de ideia
+    if (this.sincePlanDone >= REPLAN_EVERY && this.planner.done && !this.committed(y)) replan = true;
 
     if (replan) {
       this.planner.start(board, def, { enchant: a.enchant, soap: a.soap }, this.profile.candidates, ctx.gemHeight);
-      this.sincePlanStart = 0;
+      this.sincePlanDone = 0;
       if (this.planner.done) this.pick(y);
     }
     // a simulação só roda na vez desta IA; fora dela segue guiando pelo plano atual

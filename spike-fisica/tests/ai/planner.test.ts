@@ -57,4 +57,24 @@ describe('Planner', () => {
     expect(slowest).toBeGreaterThan(0);
     for (const d of durations) expect(d).toBeLessThan(2 + slowest + 5);
   });
+
+  it('every candidate of a plan sees the tower as it was at start()', () => {
+    const plan = (mutate: boolean) => {
+      const b = crateTower();
+      const p = new Planner();
+      p.start(b, def('O'), { enchant: null, soap: false }, 6, NO_GEM);
+      let calls = 0;
+      while (!p.done) {
+        p.work(0.5); // fatias pequenas: cada simulação atravessa várias chamadas
+        calls++;
+        if (mutate) {
+          b.stressTower(1); // a torre real muda entre as fatias
+          for (let i = 0; i < 5; i++) b.step(1 / 60, NONE);
+        }
+      }
+      expect(calls).toBeGreaterThan(6);
+      return p.ranked().map((q) => ({ x: q.c.x, rot: q.c.rot, s: q.s, gain: q.r.heightGain, top: q.r.top }));
+    };
+    expect(plan(true)).toEqual(plan(false));
+  });
 });
