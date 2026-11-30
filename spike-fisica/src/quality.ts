@@ -18,6 +18,7 @@ const VSYNC_PCT = 0.1; // percentil baixo do intervalo em cada janela
 /** intervalos de refresh comuns (ms): a estimativa encosta neles quando está a até 8% */
 const COMMON_REFRESH_MS = [144, 120, 90, 75, 60, 50, 30].map((hz) => 1000 / hz);
 const SNAP_TOL = 0.08;
+const MAX_REFRESH_MS = 33.4; // teto da estimativa (piso de 30 Hz)
 const SLOW_RATIO = 1.25; // intervalo médio > 1,25 × refresh → baixa um degrau
 const OK_RATIO = 1.15; // intervalo médio ≤ 1,15 × refresh (ou refresh + 2,5 ms) → sem atraso
 const OK_MARGIN_MS = 2.5;
@@ -78,7 +79,8 @@ export class AdaptiveScale {
         bestErr = err;
       }
     }
-    return best;
+    // nenhuma tela real atualiza abaixo de 30 Hz: quadros mais lentos que isso são sobrecarga
+    return Math.min(best, MAX_REFRESH_MS);
   }
 
   /** travada, troca de aba etc.: descarta a janela atual e a seguinte */

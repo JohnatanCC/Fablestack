@@ -195,6 +195,13 @@ describe('AdaptiveScale', () => {
     expect(a.scale).toBe(SCALE_STEPS[SCALE_STEPS.length - 1]);
   });
 
+  it('GPU-bound at ~80 ms with low JS work still lowers (estimate capped at 30 Hz)', () => {
+    const a = new AdaptiveScale();
+    until(a, steady(80, 5), 30);
+    expect(a.step).toBe(1);
+    expect(a.vsync).toBeLessThanOrEqual(33.4);
+  });
+
   it('ignores stalls (tab switches) longer than 250 ms', () => {
     const a = new AdaptiveScale();
     for (let i = 0; i < 20; i++) a.sample(1000, 1);
