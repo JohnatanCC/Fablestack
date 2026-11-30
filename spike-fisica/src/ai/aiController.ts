@@ -6,6 +6,7 @@ import type { Candidate } from './candidates';
 import { DIFFICULTY, type DifficultyProfile } from './difficulty';
 import type { SimResult } from './evaluate';
 import { Planner } from './planner';
+import { shouldCast } from './spellBrain';
 
 export interface ChosenPlan {
   c: Candidate;
@@ -25,6 +26,8 @@ const SOFT_DROP_CLEARANCE = 3;
 const COMMIT_HEIGHT = 4;
 /** diferença de nota (blocos de altura) que justifica trocar de plano na mesma peça */
 const KEEP_MARGIN = 1;
+/** intervalo entre decisões de feitiço (s); maldições saem na hora */
+const SPELL_EVERY = 0.5;
 
 /**
  * Oponente controlado pelo computador: planeja em fatias de tempo a cada quadro e guia a peça
@@ -45,6 +48,7 @@ export class AIController implements Controller {
   private cooldown = 0;
   /** sorteio da peça atual (0..1) usado para escolher entre os melhores planos */
   private roll = 0;
+  private sinceSpell = SPELL_EVERY;
 
   constructor(difficulty: Difficulty, private rng: () => number = Math.random) {
     this.profile = DIFFICULTY[difficulty];
@@ -56,7 +60,7 @@ export class AIController implements Controller {
   }
 
   poll(dt: number, board: Board, ctx: MatchView): Input {
-    const input: Input = { ...EMPTY_INPUT, cast: this.decideCast(board, ctx) };
+    const input: Input = { ...EMPTY_INPUT, cast: this.decideCast(dt, board, ctx) };
     const a = board.active;
     const lostMore = board.lost > this.lastLost || board.placed.size < this.lastPlaced;
     this.lastLost = board.lost;
@@ -100,7 +104,11 @@ export class AIController implements Controller {
 
   /** a peça já está perto de pousar no plano atual: trocar agora a arrastaria pela torre */
   private committed(y: number): boolean {
-    return !!this.chosen && y - this.chosen.c.landY < COMMIT_HEIGHT;
+    if (!this.chosen) return false;
+    // só trava enquanto a peça ainda está acima do pouso previsto; abaixo dele (a torre
+    // desabou por baixo) o plano não vale mais e pode ser trocado
+    const above = y - this.chosen.c.landY;
+    return above >= 0 && above < COMMIT_HEIGHT;
   }
 
   /** escolhe entre os melhores planos segundo pickWeights (um sorteio por peça) */
@@ -153,11 +161,16 @@ export class AIController implements Controller {
     }
   }
 
-  /**
-   * Decide se lança a magia guardada. Por enquanto só maldições, assim que chegam;
-   * o SpellBrain (feitiços, alvo e momento) entra aqui depois.
-   */
-  private decideCast(board: Board, _ctx: MatchView): boolean {
-    return !!board.curses.slot && !board.spells.slot;
+  /** maldição: na hora; feitiço: o SpellBrain decide, no máximo a cada SPELL_EVERY segundos */
+  private decideCast(dt: number, board: Board, ctx: MatchView): boolean {
+    if (board.curses.slot) return true;
+    if (!board.spells.slot) {
+      this.sinceSpell = SPELL_EVERY;
+      return false;
+    }
+    this.sinceSpell += dt;
+    if (this.sinceSpell < SPELL_EVERY) return false;
+    this.sinceSpell = 0;
+    return shouldCast(board, ctx, this.chosen, this.rng, this.profile.spellSkip);
   }
 }

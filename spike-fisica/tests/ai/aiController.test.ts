@@ -159,4 +159,42 @@ describe('AIController', () => {
       expect(moves).toBeGreaterThan(0);
     });
   }, 30_000);
+
+  describe('magic', () => {
+    const ctx: MatchView = { opponents: [], gemHeight: 60, timeToSwap: 30 };
+
+    it('casts a held curse on the very next poll right after declining a spell', () => {
+      const b = new Board({ ...DEFAULTS, gemHeight: 60 });
+      const ai = new AIController('normal', () => 0); // rng 0 < skip: o feitiço é recusado
+      b.spells.slot = { element: 'water', arcane: false };
+      expect(ai.poll(DT, b, ctx).cast).toBe(false);
+      b.spells.slot = null;
+      b.curses.slot = { element: 'earth', arcane: false };
+      expect(ai.poll(DT, b, ctx).cast).toBe(true);
+      // e também com um feitiço ainda na mão
+      b.spells.slot = { element: 'water', arcane: false };
+      expect(ai.poll(DT, b, ctx).cast).toBe(true);
+    });
+
+    it('releases the plan lock when the piece is below its landing target', () => {
+      const b = new Board({ ...DEFAULTS, gemHeight: 60 });
+      const ai = new AIController('hard', mulberry32(3));
+      let f = 0;
+      while ((!b.active || !ai.plan) && f++ < 600) b.step(DT, ai.poll(DT, b, ctx));
+      expect(ai.plan).not.toBeNull();
+      const landY = ai.plan!.c.landY;
+      const body = b.active!.body;
+      const place = (y: number) => { body.setPosition({ x: body.getPosition().x, y }); body.setLinearVelocity({ x: 0, y: 0 }); };
+      // dentro da faixa de trava: replanejamento periódico não acontece
+      place(landY + 2);
+      ai.poll(DT, b, ctx);
+      const locked = ai.planner.starts;
+      ai.poll(3, b, ctx);
+      expect(ai.planner.starts).toBe(locked);
+      // abaixo do alvo: destrava e replaneja
+      place(landY - 3);
+      ai.poll(3, b, ctx);
+      expect(ai.planner.starts).toBeGreaterThan(locked);
+    });
+  });
 });
