@@ -70,7 +70,8 @@ export type GameEvent =
   | { type: 'curseCast'; curse: Curse; blocked: boolean; target?: { x: number; y: number } }
   | { type: 'lightning'; x: number; y: number }
   | { type: 'meteorHit'; x: number; y: number }
-  | { type: 'crumble'; x: number; y: number; def: PieceDef };
+  | { type: 'crumble'; x: number; y: number; def: PieceDef }
+  | { type: 'lost'; x: number; y: number };
 
 const LOST_Y = -12;
 const SPAWN_DELAY = 0.3;
@@ -584,12 +585,16 @@ export class Board {
     for (const b of [...this.placed]) {
       if (b.getPosition().y < LOST_Y) {
         // peça já posicionada que caiu conta como perdida (inclusive sabão)
+        const lp = b.getPosition();
+        this.events.push({ type: 'lost', x: lp.x, y: lp.y });
         this.removePiece(b);
         this.lost++;
       }
     }
     if (this.active && this.active.body.getPosition().y < LOST_Y) {
       const a = this.active;
+      const ap = a.body.getPosition();
+      this.events.push({ type: 'lost', x: ap.x, y: ap.y });
       this.world.destroyBody(a.body);
       this.active = null;
       // sabão descartado sem nunca ter encostado na torre: volta como próxima peça
