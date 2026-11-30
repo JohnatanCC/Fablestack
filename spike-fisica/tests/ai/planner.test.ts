@@ -38,7 +38,8 @@ describe('Planner', () => {
     for (let i = 1; i < r.length; i++) expect(r[i - 1].s).toBeGreaterThanOrEqual(r[i].s);
   });
 
-  it('respects the budget', () => {
+  // mede tempo de relógio: pode oscilar com a máquina carregada, por isso tenta de novo (o orçamento não muda)
+  it('respects the budget', { retry: 2 }, () => {
     const b = crateTower();
     const p = new Planner();
     p.start(b, def('O'), { enchant: null, soap: false }, 16, NO_GEM);

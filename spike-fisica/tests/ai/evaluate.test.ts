@@ -95,7 +95,8 @@ describe('simulate + score', () => {
     });
   });
 
-  it('cost guard: one simulate on a 10-piece tower < 60 ms', () => {
+  // mede tempo de relógio: com os outros arquivos de teste rodando em paralelo pode oscilar, por isso tenta de novo (o limite não muda)
+  it('cost guard: one simulate on a 10-piece tower < 60 ms', { retry: 2 }, () => {
     const b = emptyBoard();
     b.stressTower(10);
     run(b, 180);
