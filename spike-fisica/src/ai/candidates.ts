@@ -71,11 +71,23 @@ function surfaceAt(board: Board, x: number, fromY: number): number | null {
   const active = board.active?.body ?? null;
   let best: number | null = null;
   board.world.rayCast({ x, y: fromY }, { x, y: RAY_BOTTOM }, (fixture, point, _n, fraction) => {
-    if (active && fixture.getBody() === active) return -1;
+    if (fixture.isSensor() || (active && fixture.getBody() === active)) return -1;
     best = point.y;
     return fraction;
   });
   return best;
+}
+
+const COLUMN_OFFSETS = [-0.4, 0, 0.4];
+
+/** superfície mais alta sob a coluna: 3 raios (centro e ±0,4), pega a maior altura */
+function columnSurface(board: Board, x: number, fromY: number): number | null {
+  let hi: number | null = null;
+  for (const o of COLUMN_OFFSETS) {
+    const s = surfaceAt(board, x + o, fromY);
+    if (s !== null && (hi === null || s > hi)) hi = s;
+  }
+  return hi;
 }
 
 export function listCandidates(board: Board, def: PieceDef): Candidate[] {
@@ -91,7 +103,7 @@ export function listCandidates(board: Board, def: PieceDef): Candidate[] {
       if (Math.abs(x) <= lim + 1e-6) xs.add(Math.round(x * 1000) / 1000);
     }
     for (const x of [...xs].sort((a, b) => a - b)) {
-      const surf = bottoms.map(([dx]) => surfaceAt(board, x + dx, fromY));
+      const surf = bottoms.map(([dx]) => columnSurface(board, x + dx, fromY));
       // centro da peça quando a célula mais "pendurada" toca a superfície mais alta
       let landY = -Infinity;
       bottoms.forEach(([, cy], i) => {

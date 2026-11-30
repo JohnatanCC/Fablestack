@@ -56,4 +56,16 @@ describe('candidates', () => {
     expect(top).toHaveLength(5);
     for (const c of top) expect(c.support).toBe(1);
   });
+
+  it('detects an off-grid neighbour edge under a column', () => {
+    const b = emptyBoard();
+    const o = def('O');
+    const body = b.createPieceBody(o, 0.3, 1.01);
+    body.setUserData({ kind: 'piece', def: o, state: 'placed' });
+    b.addPlaced(body);
+    for (let k = 0; k < 90; k++) b.step(1 / 60, NONE);
+    const c = listCandidates(b, def('I')).find((q) => q.rot === 0 && q.x === 1)!;
+    expect(c.support).toBe(1);
+    expect(c.landY).toBeCloseTo(4, 0);
+  });
 });
