@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { DEFAULTS } from '../src/config';
 import { DropAI, EMPTY_INPUT, type Controller } from '../src/controllers';
 import { Match, type MatchConfig } from '../src/match';
@@ -73,5 +73,89 @@ describe('Match', () => {
     b.curses.grant({ element: 'earth', arcane: false });
     b.castMagic();
     expect(b.curses.quakeTime).toBe(3);
+  });
+});
+
+describe('Gem and victory', () => {
+  const gemMatch = (over: Partial<typeof DEFAULTS> = {}) => {
+    const m = new Match({ ...DEFAULTS, gemHeight: 6, ...over }, race1(), idle, () => idle);
+    return m;
+  };
+  const reachGem = (m: Match) => { m.players[1].board.stressTower(4); run(m, 240); };
+  const win = (m: Match) => { for (let i = 0; i < 600 && m.state !== 'ended'; i++) m.step(DT); };
+
+  it('spawning stops at the Gem line', () => {
+    const m = gemMatch();
+    reachGem(m);
+    expect(m.players[1].board.spawnPaused).toBe(true);
+    expect(m.players[0].board.spawnPaused).toBe(false);
+  });
+
+  it('channel fills while stable and wins', () => {
+    const m = gemMatch();
+    reachGem(m);
+    win(m);
+    expect(m.state).toBe('ended');
+    expect(m.winner!.index).toBe(1);
+    expect(m.events).toContainEqual({ type: 'victory', winner: 1 });
+  });
+
+  it('losers shatter', () => {
+    // shatter() throws pieces with Math.random: pin it so every piece flies far right and high
+    const spy = vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    try {
+      const m = gemMatch();
+      m.players[0].board.stressTower(2);
+      reachGem(m);
+      win(m);
+      m.players[0].board.spawnPaused = true; // isolate the shatter from fresh pieces landing on the island
+      run(m, 120);
+      // the 2 stress crates (top ~4) are gone; a piece already falling at the end may still land (~2)
+      expect(m.players[0].board.towerTop).toBeLessThan(3);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('collapse below the line resumes spawning and zeroes the ring', () => {
+    const m = gemMatch();
+    m.players[1].board.stressTower(4);
+    run(m, 60); // at the line, but short of the 3 s channel
+    const b = m.players[1].board;
+    expect(b.spawnPaused).toBe(true);
+    const top = b.placedOrder.filter((x) => b.placed.has(x)).slice(-2);
+    for (const x of top) b.removePiece(x);
+    run(m, 60);
+    expect(b.spawnPaused).toBe(false);
+    expect(m.players[1].channel).toBe(0);
+  });
+
+  it('no magic after the end', () => {
+    const m = gemMatch();
+    reachGem(m);
+    win(m);
+    expect(m.state).toBe('ended');
+    m.players.forEach((pl) => { pl.board.spells.slot = null; pl.board.curses.slot = null; });
+    (m as any).p.spellInterval = 1;
+    run(m, 120);
+    for (const pl of m.players) {
+      expect(pl.board.spells.slot).toBeNull();
+      expect(pl.board.curses.slot).toBeNull();
+    }
+  });
+
+  it('restart resets everything', () => {
+    const m = gemMatch();
+    reachGem(m);
+    win(m);
+    m.restart();
+    expect(m.state).toBe('playing');
+    expect(m.winner).toBeNull();
+    expect(m.magicCharge).toBe(0);
+    for (const pl of m.players) {
+      expect(pl.board.placed.size).toBe(0);
+      expect(pl.channel).toBe(0);
+      expect(pl.board.spawnPaused).toBe(false);
+    }
   });
 });

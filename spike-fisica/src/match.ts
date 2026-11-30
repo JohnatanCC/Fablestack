@@ -89,6 +89,8 @@ export class Match {
       pl.board.step(dt, playing ? pl.controller.poll(dt, pl.board) : EMPTY_INPUT);
     }
     if (!playing) return;
+    if (this.cfg.mode === 'race') this.updateGem();
+    if (this.state !== 'playing') return;
     this.magicCharge += dt;
     if (this.magicCharge >= this.p.spellInterval) {
       this.magicCharge = 0;
@@ -102,6 +104,21 @@ export class Match {
       } else {
         for (const pl of this.players) pl.board.spells.grant();
         this.spellsSinceCurse++;
+      }
+    }
+  }
+
+  private updateGem() {
+    for (const pl of this.players) {
+      const atGem = pl.board.towerTop >= this.p.gemHeight;
+      pl.board.spawnPaused = atGem;
+      pl.channel = atGem ? Math.min(pl.board.stableTime, CHANNEL_TIME) : 0;
+      if (pl.channel >= CHANNEL_TIME) {
+        this.state = 'ended';
+        this.winner = pl;
+        this.events.push({ type: 'victory', winner: pl.index });
+        for (const other of this.players) if (other !== pl) other.board.shatter();
+        return;
       }
     }
   }

@@ -27,6 +27,7 @@ export const DEFAULTS = {
   timeScale: 1,
   viewHeight: 24,
   cameraSmooth: 0.8,
+  gemHeight: 30,
 };
 
 export type Params = typeof DEFAULTS;
@@ -65,13 +66,14 @@ export const SLIDERS: SliderDef[] = [
   { key: 'dustAmount', label: 'Fumaça', min: 0, max: 3, step: 0.1, group: 'Efeitos' },
   { key: 'spellInterval', label: 'Recarga da magia (s)', min: 3, max: 60, step: 1, group: 'Magias' },
   { key: 'arcaneChance', label: 'Chance de Arcano', min: 0, max: 1, step: 0.05, group: 'Magias' },
+  { key: 'gemHeight', label: 'Altura da Gema', min: 8, max: 60, step: 1, group: 'Corrida' },
   { key: 'islandWidth', label: 'Largura da ilha', min: 3, max: 12, step: 0.5, group: 'Mundo' },
   { key: 'viewHeight', label: 'Zoom (altura vista)', min: 10, max: 40, step: 1, group: 'Mundo' },
   { key: 'cameraSmooth', label: 'Suavidade da câmera (s)', min: 0.1, max: 2.5, step: 0.05, group: 'Mundo' },
   { key: 'timeScale', label: 'Velocidade do tempo', min: 0.1, max: 2, step: 0.05, group: 'Mundo' },
 ];
 
-const STORAGE = 'fablestack-spike-params-v10';
+const STORAGE = 'fablestack-spike-params-v11';
 
 export function loadParams(): Params {
   try {
