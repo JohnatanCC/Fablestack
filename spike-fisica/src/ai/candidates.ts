@@ -1,3 +1,4 @@
+import type { Body } from 'planck';
 import type { Board } from '../board';
 import type { PieceDef } from '../pieces';
 
@@ -12,13 +13,13 @@ export interface Candidate {
   probe: number;
 }
 
-const SUPPORT_TOL = 0.15;
+export const SUPPORT_TOL = 0.15;
 const RAY_BOTTOM = -2;
 
 type Cell = [number, number];
 
 /** gira as células rot·90° (anti-horário) */
-function rotateCells(cells: Cell[], rot: number): Cell[] {
+export function rotateCells(cells: Cell[], rot: number): Cell[] {
   let out = cells;
   for (let i = 0; i < rot; i++) out = out.map(([x, y]) => [-y, x] as Cell);
   return out;
@@ -48,7 +49,7 @@ function distinctRotations(def: PieceDef): { rot: number; cells: Cell[] }[] {
 }
 
 /** a célula mais baixa de cada coluna: [dx, cy] */
-function bottomCells(cells: Cell[]): Cell[] {
+export function bottomCells(cells: Cell[]): Cell[] {
   const cols = new Map<string, Cell>();
   for (const c of cells) {
     const k = c[0].toFixed(3);
@@ -67,11 +68,11 @@ function rayStartY(board: Board): number {
 }
 
 /** altura da superfície mais alta sob x (ignora a peça controlada), ou null se não houver */
-function surfaceAt(board: Board, x: number, fromY: number): number | null {
+function surfaceAt(board: Board, x: number, fromY: number, ignore: Body | null): number | null {
   const active = board.active?.body ?? null;
   let best: number | null = null;
   board.world.rayCast({ x, y: fromY }, { x, y: RAY_BOTTOM }, (fixture, point, _n, fraction) => {
-    if (fixture.isSensor() || (active && fixture.getBody() === active)) return -1;
+    if (fixture.isSensor() || (active && fixture.getBody() === active) || (ignore && fixture.getBody() === ignore)) return -1;
     best = point.y;
     return fraction;
   });
@@ -81,10 +82,10 @@ function surfaceAt(board: Board, x: number, fromY: number): number | null {
 const COLUMN_OFFSETS = [-0.4, 0, 0.4];
 
 /** superfície mais alta sob a coluna: 3 raios (centro e ±0,4), pega a maior altura */
-function columnSurface(board: Board, x: number, fromY: number): number | null {
+export function columnSurface(board: Board, x: number, fromY: number, ignore: Body | null = null): number | null {
   let hi: number | null = null;
   for (const o of COLUMN_OFFSETS) {
-    const s = surfaceAt(board, x + o, fromY);
+    const s = surfaceAt(board, x + o, fromY, ignore);
     if (s !== null && (hi === null || s > hi)) hi = s;
   }
   return hi;

@@ -3,6 +3,7 @@ import type { Cam } from './camera';
 import { CHANNEL_TIME, type Match } from './match';
 import { drawKnight, KnightState } from './knight';
 import { drawBoard } from './renderBoard';
+import type { FloatTexts } from './feedback';
 
 export interface View {
   cam: Cam; // câmera global (centro em unidades de mundo + altura vista)
@@ -10,6 +11,7 @@ export interface View {
   time: number;
   knights: KnightState[]; // um por jogador, na mesma ordem de match.players
   solo: boolean;
+  texts: FloatTexts; // "Perfeito!" / "Novo recorde!"
 }
 
 /** Corrida = modo corrida (o Treino só tem o jogador humano). */
@@ -58,6 +60,7 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
   for (const k of view.knights) drawKnight(ctx, k, toX, toY, ppu);
 
   fx.drawDust(ctx, toX, toY, ppu);
+  drawFloatTexts(ctx, view.texts, toX, toY, ppu);
 
   // clarão do raio
   if (fx.flash > 0) {
@@ -66,6 +69,33 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
     ctx.fillRect(0, 0, w, h);
     ctx.globalAlpha = 1;
   }
+}
+
+let floatFont = '';
+let floatPx = 0;
+/** textos que sobem e somem (fonte em cache: só muda com o zoom) */
+function drawFloatTexts(ctx: CanvasRenderingContext2D, texts: FloatTexts, toX: (x: number) => number, toY: (y: number) => number, ppu: number) {
+  if (texts.items.length === 0) return;
+  const px = Math.max(14, Math.round(ppu * 0.9));
+  if (px !== floatPx) { floatPx = px; floatFont = `bold ${px}px sans-serif`; }
+  ctx.font = floatFont;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(3, px * 0.18);
+  ctx.strokeStyle = 'rgba(40,24,10,0.85)';
+  for (const t of texts.items) {
+    const age = 1 - t.life / t.max; // 0..1
+    ctx.globalAlpha = Math.min(1, t.life / (t.max * 0.4));
+    const x = toX(t.x);
+    const y = toY(t.y + age * 1.8);
+    ctx.strokeText(t.text, x, y);
+    ctx.fillStyle = t.color;
+    ctx.fillText(t.text, x, y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'start';
+  ctx.textBaseline = 'alphabetic';
 }
 
 const GEM_DASH = [8, 6];

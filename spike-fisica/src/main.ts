@@ -10,6 +10,8 @@ import { AIController } from './ai/aiController';
 import { cameraTarget, type Cam } from './camera';
 import { Controls } from './input';
 import { isRace, render, View } from './render';
+import { FloatTexts, isPerfect, PERFECT_DELAY, RecordTracker } from './feedback';
+import type { Body } from 'planck';
 import { Effects, hexToRgb } from './effects';
 import { Music, nearGem } from './music';
 import { CAST_TIME, KnightState, swordTip } from './knight';
@@ -41,6 +43,7 @@ const view: View = {
   debug: false,
   time: 0,
   knights: [],
+  texts: new FloatTexts(),
   solo: matchMedia('(pointer: coarse)').matches, // celular começa na visão solo
 };
 Object.assign(view.cam, cameraTarget(match, aspect(), isSolo(), params));
@@ -103,12 +106,44 @@ function stopSfx() {
 // preventDefault e não geram click), então tenta em todos.
 for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(type, () => sfx.unlock());
 
+// ---------- textos flutuantes: "Perfeito!" e "Novo recorde!" (só o humano) ----------
+const pendingPerfect: { body: Body; at: number }[] = [];
+const records = new RecordTracker();
+let seenPlaced = 0;
+function trackFeedback() {
+  if (paused || match.state !== 'playing') return;
+  const board = match.human.board;
+  const ox = match.islandX(match.human.index);
+  if (board.placedCount < seenPlaced) seenPlaced = board.placedCount;
+  if (board.placedCount > seenPlaced) {
+    seenPlaced = board.placedCount;
+    const b = board.placedOrder[board.placedOrder.length - 1];
+    if (b && board.placed.has(b)) pendingPerfect.push({ body: b, at: view.time });
+  }
+  for (let i = pendingPerfect.length - 1; i >= 0; i--) {
+    const pp = pendingPerfect[i];
+    if (!board.placed.has(pp.body)) { pendingPerfect.splice(i, 1); continue; } // perdida ou desfeita
+    if (view.time - pp.at < PERFECT_DELAY) continue;
+    pendingPerfect.splice(i, 1);
+    if (isPerfect(board, pp.body)) {
+      const pos = pp.body.getPosition();
+      view.texts.add('Perfeito!', ox + pos.x, pos.y + 2, '#ffe27a');
+      playSfx('spellReady', { priority: 2 });
+    }
+  }
+  if (records.update(board.bestHeight)) view.texts.add('Novo recorde!', ox, board.towerTop + 4, '#9dffb0', 1.8);
+}
+
 function restartMatch(cfg?: MatchConfig) {
   stopSfx();
   match.restart(cfg);
   music.restart();
   musicIntense = false;
   fx.clear();
+  view.texts.clear();
+  pendingPerfect.length = 0;
+  records.reset();
+  seenPlaced = match.human.board.placedCount;
   view.knights = [];
   syncKnights();
 }
@@ -456,6 +491,8 @@ function frame(now: number) {
     pl.board.events.length = 0;
   }
   updateSfx(pulses, live, solo);
+  trackFeedback();
+  view.texts.update(dtv);
   fx.update(paused ? 0 : elapsed * params.timeScale);
 
   // música: frenética quando alguém está perto da Gema (só na corrida, durante a partida)
