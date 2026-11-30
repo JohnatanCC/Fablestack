@@ -66,6 +66,8 @@ export type GameEvent =
   | { type: 'bubblePop'; x: number; y: number }
   | { type: 'curseHit' }
   | { type: 'liquefy'; points: { x: number; y: number }[] }
+  | { type: 'curseReady'; curse: Curse }
+  | { type: 'curseReady'; curse: Curse }
   | { type: 'curseSent'; curse: Curse }
   | { type: 'curseCast'; curse: Curse; blocked: boolean; target?: { x: number; y: number } }
   | { type: 'lightning'; x: number; y: number }
@@ -258,6 +260,7 @@ export class Board {
     this.spawnTimer = 0.2;
     this.spawnPaused = false;
     this.placedCount = 0;
+    this.lastReleased = null; // releaseSeq segue crescente (o main só compara com o já visto)
     this.lost = 0;
     this.towerTop = 0;
     this.bestHeight = 0;

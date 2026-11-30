@@ -89,6 +89,7 @@ export class Curses {
     }
     this.slot = curse;
     this.charge = 0;
+    this.g.events.push({ type: 'curseReady', curse });
   }
 
   /** peça nova nasce: é de sabão? (fila do sabão ou peça de sabão que caiu e voltou) */

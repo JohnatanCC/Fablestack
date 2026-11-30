@@ -189,6 +189,7 @@ export class Effects {
       case 'curseCast':
         if (!ev.blocked && ev.target) this.burst(ev.target.x + offsetX, ev.target.y, 10, '214,48,74', 2.5, 0.16, -1, false);
         return;
+      case 'curseReady':
       case 'curseSent':
         return;
       case 'lightning':
@@ -379,7 +380,7 @@ export class Effects {
     // ondas de choque: um arco + stroke por anel
     if (this.rings.length) {
       const lw = ctx.lineWidth;
-      ctx.lineWidth = 4;
+      ctx.lineWidth = Math.max(1, ppu * 0.06);
       for (const rg of this.rings) {
         ctx.globalAlpha = 0.8 * (rg.life / rg.dur);
         ctx.strokeStyle = rgbStyle(rg.color);

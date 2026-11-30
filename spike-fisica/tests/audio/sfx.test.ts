@@ -5,6 +5,15 @@ import { RECIPES, type SfxName } from '../../src/audio/recipes';
 const ALL: SfxName[] = ['move', 'rotate', 'softDrop', 'land', 'hit', 'lost', 'crumble', 'spellReady', 'curseReady', 'castAir', 'castEarth', 'castWater', 'castFire', 'bubblePop', 'curseLightning', 'curseQuake', 'curseSoap', 'curseFireball', 'curseCloud', 'curseWeed', 'curseStorm', 'curseMeteor', 'explode', 'channel', 'victory', 'defeat', 'click'];
 
 describe('VoiceGate', () => {
+  it('an AI sound does not swallow the human one within minInterval, same priority still throttled', () => {
+    let t = 0;
+    const g = new VoiceGate(12, () => t);
+    expect(g.tryAcquire('land', 1, 60)).toBe(true);
+    t = 30;
+    expect(g.tryAcquire('land', 2, 60)).toBe(true);
+    t = 40;
+    expect(g.tryAcquire('land', 2, 60)).toBe(false);
+  });
   it('caps at 12 voices', () => {
     const g = new VoiceGate(12, () => 0);
     for (let i = 0; i < 12; i++) expect(g.tryAcquire('land', 1, 0)).toBe(true);

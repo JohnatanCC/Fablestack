@@ -38,8 +38,10 @@ describe('cuesFor', () => {
       expect(cuesFor({ type: 'curseCast', curse, blocked: true }, H)[0].name).toBe('bubblePop');
     }
   });
-  it('curseSent and spellReady', () => {
-    expect(cuesFor({ type: 'curseSent', curse: { element: 'air', arcane: false } }, H)[0].name).toBe('curseReady');
+  it('curseReady (received) vs curseSent (launched)', () => {
+    expect(cuesFor({ type: 'curseReady', curse: { element: 'air', arcane: false } }, H)[0].name).toBe('curseReady');
+    expect(cuesFor({ type: 'curseSent', curse: { element: 'water', arcane: true } }, H)[0]).toMatchObject({ name: 'castWater', arcane: true });
+    expect(cuesFor({ type: 'curseSent', curse: { element: 'air', arcane: false } }, H)[0].name).toBe('castAir');
     expect(cuesFor({ type: 'spellReady', spell: { element: 'air', arcane: false } }, H)[0].name).toBe('spellReady');
   });
   it('simple events', () => {
@@ -64,7 +66,7 @@ describe('cuesFor', () => {
       { type: 'spellReady', spell: { element: 'fire', arcane: false } },
       { type: 'cast', spell: { element: 'fire', arcane: false } },
       { type: 'explode', x: 0, y: 0 }, { type: 'bubblePop', x: 0, y: 0 }, { type: 'curseHit' },
-      { type: 'liquefy', points: pts }, { type: 'curseSent', curse: { element: 'fire', arcane: false } },
+      { type: 'liquefy', points: pts }, { type: 'curseSent', curse: { element: 'fire', arcane: false } }, { type: 'curseReady', curse: { element: 'fire', arcane: false } },
       { type: 'curseCast', curse: { element: 'fire', arcane: false }, blocked: false },
       { type: 'lightning', x: 0, y: 0 }, { type: 'meteorHit', x: 0, y: 0 },
       { type: 'crumble', x: 0, y: 0, def: PIECES[0] }, { type: 'lost', x: 0, y: 0 },

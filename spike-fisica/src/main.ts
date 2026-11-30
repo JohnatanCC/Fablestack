@@ -109,14 +109,14 @@ for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEvent
 // ---------- textos flutuantes: "Perfeito!" e "Novo recorde!" (só o humano) ----------
 const pendingPerfect: { body: Body; at: number }[] = [];
 const records = new RecordTracker();
-let seenPlaced = 0;
+let seenRelease = 0;
 function trackFeedback() {
   if (paused || match.state !== 'playing') return;
   const board = match.human.board;
   const ox = match.islandX(match.human.index);
-  if (board.placedCount < seenPlaced) seenPlaced = board.placedCount;
-  if (board.placedCount > seenPlaced) {
-    seenPlaced = board.placedCount;
+  if (board.releaseSeq < seenRelease) seenRelease = board.releaseSeq;
+  if (board.releaseSeq > seenRelease) {
+    seenRelease = board.releaseSeq;
     const b = board.lastReleased; // não o último de placedOrder: a Água o troca por blocos
     if (b && board.placed.has(b)) pendingPerfect.push({ body: b, at: view.time });
   }
@@ -128,7 +128,7 @@ function trackFeedback() {
     if (isPerfect(board, pp.body)) {
       const pos = pp.body.getPosition();
       view.texts.add('Perfeito!', ox + pos.x, pos.y + 2, '#ffe27a');
-      playSfx('spellReady', { priority: 2 });
+      playSfx('spellReady', { priority: 2, arcane: true });
     }
   }
   if (records.update(board.bestHeight)) view.texts.add('Novo recorde!', ox, board.towerTop + 4, '#9dffb0', 1.8);
@@ -143,7 +143,7 @@ function restartMatch(cfg?: MatchConfig) {
   view.texts.clear();
   pendingPerfect.length = 0;
   records.reset();
-  seenPlaced = match.human.board.placedCount;
+  seenRelease = match.human.board.releaseSeq;
   view.knights = [];
   syncKnights();
 }
@@ -313,7 +313,14 @@ for (const id of ['spell-badge', 'curse-badge']) {
     match.human.board.castMagic();
   });
 }
-$('b-stress').onclick = () => { match.human.board.reset(); match.human.board.stressTower(); };
+$('b-stress').onclick = () => {
+  const b = match.human.board;
+  b.reset();
+  b.stressTower();
+  pendingPerfect.length = 0;
+  records.reset();
+  seenRelease = b.releaseSeq;
+};
 $('b-pause').onclick = () => {
   paused = !paused;
   if (paused) stopSfx();
@@ -353,11 +360,8 @@ $('b-copy').onclick = async () => {
   setTimeout(() => ($('b-copy').textContent = 'Copiar valores'), 1200);
 };
 
-/**
- * Sons por quadro fora de board.events: vitória/derrota, mover/girar do humano e os sons contínuos
- * (acelerar a queda, canalização, tempestade, terremoto). Fora do jogo (pausa ou fim) nada contínuo toca.
- */
-function updateSfx(pulses: { moved: boolean; rotated: boolean; softDrop: boolean }, live: boolean, solo: boolean) {
+/** Único consumidor de match.events: vitória/derrota (efeito visual + jingle). */
+function handleMatchEvents() {
   for (const ev of match.events) {
     if (ev.type === 'victory') {
       stopSfx();
@@ -373,7 +377,13 @@ function updateSfx(pulses: { moved: boolean; rotated: boolean; softDrop: boolean
     }
   }
   match.events.length = 0;
+}
 
+/**
+ * Sons por quadro fora de board.events: vitória/derrota, mover/girar do humano e os sons contínuos
+ * (acelerar a queda, canalização, tempestade, terremoto). Fora do jogo (pausa ou fim) nada contínuo toca.
+ */
+function updateSfx(pulses: { moved: boolean; rotated: boolean; softDrop: boolean }, live: boolean, solo: boolean) {
   const want = new Map<string, LoopWant>();
   if (live) {
     const hb = match.human.board;
@@ -474,10 +484,13 @@ function frame(now: number) {
     const who = { human: pl.human, solo, pan: pl.human ? 0 : panForIsland(i, nPlayers) };
     const gain = pl.human ? 1 : AI_GAIN; // volume das IAs (só na visão global: na solo cuesFor já as cala)
     for (const ev of pl.board.events) {
-      for (const c of cuesFor(ev, who)) {
-        // terremoto e tempestade tocam como sons contínuos (abaixo) enquanto a maldição dura
-        if (c.name === 'curseQuake' || c.name === 'curseStorm') continue;
-        playSfx(c.name, { intensity: c.intensity, gain, pan: c.pan, priority: c.priority, arcane: c.arcane });
+      // depois do fim da partida a torre estilhaçada não faz mais barulho (os efeitos visuais continuam)
+      if (match.state === 'playing') {
+        for (const c of cuesFor(ev, who)) {
+          // terremoto e tempestade tocam como sons contínuos (abaixo) enquanto a maldição dura
+          if (c.name === 'curseQuake' || c.name === 'curseStorm') continue;
+          playSfx(c.name, { intensity: c.intensity, gain, pan: c.pan, priority: c.priority, arcane: c.arcane });
+        }
       }
       if (ev.type === 'cast') {
         kn.castT = CAST_TIME;
@@ -490,6 +503,7 @@ function frame(now: number) {
     }
     pl.board.events.length = 0;
   }
+  handleMatchEvents();
   updateSfx(pulses, live, solo);
   trackFeedback();
   view.texts.update(dtv);

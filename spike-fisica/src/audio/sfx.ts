@@ -9,7 +9,7 @@ interface Voice { name: SfxName; priority: number; onSteal?: () => void }
 /** Pure voice limiter: global cap, priority stealing, per-name minimum interval. Clock injected. */
 export class VoiceGate {
   private voices = new Map<number, Voice>();
-  private last = new Map<SfxName, number>();
+  private last = new Map<string, number>();
   private nextId = 1;
   constructor(private max = MAX_VOICES, private now: () => number = () => Date.now()) {}
 
@@ -18,7 +18,9 @@ export class VoiceGate {
   /** Returns a voice id, or null if the sound is dropped. */
   acquire(name: SfxName, priority: number, minInterval: number, onSteal?: () => void): number | null {
     const t = this.now();
-    const prev = this.last.get(name);
+    // interval keyed by name+priority: a quiet AI sound must not swallow the human's
+    const key = `${name}:${priority}`;
+    const prev = this.last.get(key);
     if (prev !== undefined && t - prev < minInterval) return null;
     if (this.voices.size >= this.max) {
       let victim = -1;
@@ -33,7 +35,7 @@ export class VoiceGate {
     }
     const id = this.nextId++;
     this.voices.set(id, { name, priority, onSteal });
-    this.last.set(name, t);
+    this.last.set(key, t);
     return id;
   }
 

@@ -43,7 +43,8 @@ export function cuesFor(ev: GameEvent, who: { human: boolean; solo: boolean; pan
     case 'lightning': return []; // curseCast already plays the crack
     case 'crumble': return mk('crumble');
     case 'lost': return mk('lost');
-    case 'curseSent': return mk('curseReady');
+    case 'curseReady': return mk('curseReady');
+    case 'curseSent': return mk(CAST[ev.curse.element], 1, ev.curse.arcane);
     case 'curseCast':
       if (ev.blocked) return mk('bubblePop');
       return mk((ev.curse.arcane ? ARCANE_CURSE : CURSE)[ev.curse.element]);
