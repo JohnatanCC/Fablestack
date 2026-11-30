@@ -49,6 +49,8 @@ export class AIController implements Controller {
   /** sorteio da peça atual (0..1) usado para escolher entre os melhores planos */
   private roll = 0;
   private sinceSpell = SPELL_EVERY;
+  /** o último poll rodou simulações do planejador */
+  thought = false;
 
   constructor(difficulty: Difficulty, private rng: () => number = Math.random) {
     this.profile = DIFFICULTY[difficulty];
@@ -59,7 +61,13 @@ export class AIController implements Controller {
     return this.chosen;
   }
 
+  /** há uma peça na mão com planejamento por terminar */
+  wantsToThink(): boolean {
+    return this.body !== null && !this.planner.done;
+  }
+
   poll(dt: number, board: Board, ctx: MatchView): Input {
+    this.thought = false;
     const input: Input = { ...EMPTY_INPUT, cast: this.decideCast(dt, board, ctx) };
     const a = board.active;
     const lostMore = board.lost > this.lastLost || board.placed.size < this.lastPlaced;
@@ -91,8 +99,10 @@ export class AIController implements Controller {
       this.planner.start(board, def, { enchant: a.enchant, soap: a.soap }, this.profile.candidates, ctx.gemHeight);
       this.sincePlanStart = 0;
       if (this.planner.done) this.pick(y);
-      else if (this.planner.work(this.profile.budgetMs)) this.pick(y);
-    } else if (!this.planner.done) {
+    }
+    // a simulação só roda na vez desta IA; fora dela segue guiando pelo plano atual
+    if (!this.planner.done && ctx.mayThink !== false) {
+      this.thought = true;
       if (this.planner.work(this.profile.budgetMs)) this.pick(y);
     }
 

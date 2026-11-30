@@ -160,6 +160,28 @@ describe('AIController', () => {
     });
   }, 30_000);
 
+  it('with 3 AIs only one thinks per frame and all of them still finish a plan in 2 s', () => {
+    withSeed(11, () => {
+      const ais: AIController[] = [];
+      const m = new Match({ ...DEFAULTS, gemHeight: 60 }, { mode: 'race', aiCount: 3, difficulty: 'normal' },
+        idle, (i, d) => { const ai = new AIController(d, mulberry32(i)); ais.push(ai); return ai; });
+      expect(ais.length).toBe(3);
+      const planned = [false, false, false];
+      let maxThinkers = 0;
+      let thinkFrames = 0;
+      for (let f = 0; f < 120; f++) {
+        m.step(DT);
+        const thinkers = ais.filter((ai) => ai.thought).length;
+        maxThinkers = Math.max(maxThinkers, thinkers);
+        if (thinkers) thinkFrames++;
+        ais.forEach((ai, i) => { if (ai.plan && ai.planner.done) planned[i] = true; });
+      }
+      console.log(`scheduler: max thinkers/frame ${maxThinkers}, frames with thinking ${thinkFrames}/120`);
+      expect(maxThinkers).toBe(1);
+      expect(planned).toEqual([true, true, true]);
+    });
+  }, 60_000);
+
   describe('magic', () => {
     const ctx: MatchView = { opponents: [], gemHeight: 60, timeToSwap: 30 };
 

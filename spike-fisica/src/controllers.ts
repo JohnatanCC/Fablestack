@@ -9,10 +9,20 @@ export interface MatchView {
   gemHeight: number;
   /** segundos até o relógio mágico compartilhado trocar a magia */
   timeToSwap: number;
+  /**
+   * se o controlador pode gastar tempo planejando neste quadro (a partida deixa só uma IA
+   * pensar por quadro). Ausente = pode.
+   */
+  mayThink?: boolean;
 }
 
 export interface Controller {
   poll(dt: number, board: Board, ctx: MatchView): Input;
+  /**
+   * tem planejamento pendente e quer a vez de pensar. Controladores sem este método ficam
+   * fora do rodízio e sempre recebem mayThink = true.
+   */
+  wantsToThink?(): boolean;
 }
 
 export const EMPTY_INPUT: Input = {

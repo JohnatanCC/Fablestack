@@ -85,6 +85,7 @@ export class Match {
   restart(cfg?: MatchConfig) {
     if (cfg) this.cfg = cfg;
     this.build();
+    this.thinkTurn = 0;
     this.magicCharge = 0;
     this.spellsSinceCurse = 0;
     this.state = 'playing';
@@ -92,13 +93,33 @@ export class Match {
     this.events = [];
   }
 
+  /**
+   * Rodízio de quem pensa: no máximo um controlador do rodízio (os que têm wantsToThink)
+   * roda o planejador por quadro, para o quadro do humano nunca travar com várias IAs.
+   */
+  private thinkTurn = 0;
+
+  private pickThinker(): Player | null {
+    const n = this.players.length;
+    for (let k = 0; k < n; k++) {
+      const pl = this.players[(this.thinkTurn + k) % n];
+      if (pl.controller.wantsToThink?.()) {
+        this.thinkTurn = (pl.index + 1) % n;
+        return pl;
+      }
+    }
+    return null;
+  }
+
   step(dt: number) {
     const playing = this.state === 'playing';
+    const thinker = playing ? this.pickThinker() : null;
     for (const pl of this.players) {
       const ctx: MatchView = {
         opponents: this.players.filter((o) => o !== pl).map((o) => o.board),
         gemHeight: this.p.gemHeight,
         timeToSwap: this.p.spellInterval - this.magicCharge,
+        mayThink: pl.controller.wantsToThink ? pl === thinker : true,
       };
       pl.board.step(dt, playing ? pl.controller.poll(dt, pl.board, ctx) : EMPTY_INPUT);
     }
