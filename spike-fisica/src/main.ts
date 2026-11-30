@@ -1,6 +1,6 @@
 import './style.css';
 import { DEFAULTS, loadParams, saveParams, SLIDERS, ParamKey } from './config';
-import { Game } from './game';
+import { Board } from './board';
 import { Controls } from './input';
 import { render, View } from './render';
 import { Effects } from './effects';
@@ -9,7 +9,7 @@ import { ARCANE_COLOR, ELEMENT_COLOR, ELEMENT_NAME, Element } from './spells';
 import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
 
 const params = loadParams();
-const game = new Game(params);
+const game = new Board(params);
 const controls = new Controls();
 const fx = new Effects(params);
 const view: View = {
@@ -178,7 +178,7 @@ function frame(now: number) {
     if (ev.type === 'cast') {
       k.castT = CAST_TIME;
       k.castColor = ev.spell.arcane ? ARCANE_COLOR : ELEMENT_COLOR[ev.spell.element];
-    } else if (ev.type === 'curseCast') {
+    } else if (ev.type === 'curseSent') {
       k.castT = CAST_TIME;
       k.castColor = CURSE_COLOR;
     }
@@ -211,7 +211,7 @@ function frame(now: number) {
   $('h-spell').textContent =
     (sp.slot ? `${ELEMENT_NAME[sp.slot.element]}${sp.slot.arcane ? ' arcano' : ''} pronto (J)`
       : game.curses.slot ? '—' : 'nenhum') +
-    ` · troca em ${Math.ceil(params.spellInterval - game.magicCharge)}s → ${game.nextIsCurse ? 'maldição' : `feitiço ${game.spellsSinceCurse + 1}/3`}` +
+    // Task 5: ` · troca em ${Math.ceil(params.spellInterval - game.magicCharge)}s → ${game.nextIsCurse ? 'maldição' : `feitiço ${game.spellsSinceCurse + 1}/3`}` +
     (sp.bubbleTime > 0 ? ` · bolha ${Math.ceil(sp.bubbleTime)}s` : '') +
     (sp.queued ? ` · próximas ${sp.queued.count}: ${ELEMENT_NAME[sp.queued.element]}` : '');
   const cu = game.curses;
@@ -253,11 +253,11 @@ function updateBadge() {
     $('spell-icon').className = s ? `ic ic-${s.element}` : 'ic';
     badge.title = s ? `${ELEMENT_NAME[s.element]}${s.arcane ? ' arcano' : ''} — aperte J` : '';
   }
-  badge.style.setProperty('--p', `${game.magicRatio * 360}deg`);
+  badge.style.setProperty('--p', `${0 /* Task 5: magicRatio */ * 360}deg`);
 
   // um ícone só: quando a magia guardada é maldição, o ícone de maldição toma o lugar
   const cb = $('curse-badge');
-  cb.style.setProperty('--p', `${game.magicRatio * 360}deg`);
+  cb.style.setProperty('--p', `${0 /* Task 5: magicRatio */ * 360}deg`);
   cb.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
   badge.style.visibility = game.curses.slot ? 'hidden' : 'visible';
   cb.style.visibility = game.curses.slot ? 'visible' : 'hidden';

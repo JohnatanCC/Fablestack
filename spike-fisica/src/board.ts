@@ -32,7 +32,6 @@ export interface Input {
   pushLeft: boolean; // pulso: empurrão de 1 bloco
   pushRight: boolean;
   cast: boolean; // pulso: lançar o feitiço guardado
-  curse: boolean; // pulso: lançar a maldição guardada
 }
 
 interface Active {
@@ -67,14 +66,13 @@ export type GameEvent =
   | { type: 'bubblePop'; x: number; y: number }
   | { type: 'curseHit' }
   | { type: 'liquefy'; points: { x: number; y: number }[] }
+  | { type: 'curseSent'; curse: Curse }
   | { type: 'curseCast'; curse: Curse; blocked: boolean; target?: { x: number; y: number } }
   | { type: 'lightning'; x: number; y: number }
   | { type: 'meteorHit'; x: number; y: number }
   | { type: 'crumble'; x: number; y: number; def: PieceDef };
 
 const LOST_Y = -12;
-/** a cada quantos feitiços vem uma maldição */
-const SPELLS_PER_CURSE = 3;
 const SPAWN_DELAY = 0.3;
 const STABLE_SPEED = 0.06;
 /** distância (blocos) que a peça ainda quer andar em direção ao contato para contar como empurrão */
@@ -95,7 +93,7 @@ export interface StickPoint {
   y: number;
 }
 
-export class Game {
+export class Board {
   world: World;
   island!: Body;
   active: Active | null = null;
@@ -115,9 +113,10 @@ export class Game {
   spells: Spells;
   curses: Curses;
   status = new Map<Body, PieceStatus>();
-  /** relógio único de magia: a cada intervalo chega UMA magia (3 feitiços, depois 1 maldição) */
-  magicCharge = 0;
-  spellsSinceCurse = 0;
+  /** true: não nasce peça nova (a ativa continua caindo) */
+  spawnPaused = false;
+  /** para onde vai a maldição lançada; por padrão, a própria torre (treino) */
+  onCurseCast: (c: Curse) => void = (c) => { this.receiveCurse(c); };
   /** peças na ordem em que foram colocadas (para o feitiço de fogo) */
   placedOrder: Body[] = [];
 
@@ -241,8 +240,6 @@ export class Game {
     this.events = [];
     this.placedOrder = [];
     this.status.clear();
-    this.magicCharge = 0;
-    this.spellsSinceCurse = 0;
     this.spells?.reset();
     this.curses?.reset();
     this.bag = new Bag();
@@ -312,36 +309,49 @@ export class Game {
     return Math.max(this.towerTop, this.highestPoint(), 0) + Math.max(8, this.p.viewHeight * 0.4);
   }
 
-  /** progresso até a próxima troca de magia (0..1) */
-  get magicRatio() {
-    return Math.min(1, this.magicCharge / this.p.spellInterval);
-  }
-
-  /** J: lança a magia guardada, seja feitiço ou maldição */
+  /** J: lança a magia guardada; feitiço age aqui, maldição sai para onCurseCast */
   castMagic() {
     if (this.spells.slot) this.spells.cast();
-    else if (this.curses.slot) this.curses.cast();
-  }
-
-  /** a próxima magia que vai chegar é maldição? */
-  get nextIsCurse() {
-    return this.spellsSinceCurse >= SPELLS_PER_CURSE;
-  }
-
-  /** o relógio nunca para: a cada intervalo a magia nova SUBSTITUI a atual (usada ou não) */
-  private updateMagicClock(dt: number) {
-    this.magicCharge += dt;
-    if (this.magicCharge < this.p.spellInterval) return;
-    this.magicCharge = 0;
-    this.spells.slot = null;
-    this.curses.slot = null;
-    if (this.nextIsCurse) {
-      this.curses.grant();
-      this.spellsSinceCurse = 0;
-    } else {
-      this.spells.grant();
-      this.spellsSinceCurse++;
+    else if (this.curses.slot) {
+      const c = this.curses.slot;
+      this.curses.slot = null;
+      this.events.push({ type: 'curseSent', curse: c });
+      this.onCurseCast(c);
     }
+  }
+
+  /** uma maldição chegou nesta torre. Retorna false se a bolha bloqueou. */
+  receiveCurse(c: Curse): boolean {
+    if (this.spells.blockCurse()) {
+      this.events.push({ type: 'curseCast', curse: c, blocked: true });
+      return false;
+    }
+    const target = this.curses.apply(c);
+    this.resetHeldPiece();
+    this.events.push({ type: 'curseCast', curse: c, blocked: false, target });
+    return true;
+  }
+
+  /** maldição aplicada: a peça na mão volta para o ponto de nascimento */
+  private resetHeldPiece() {
+    const a = this.active;
+    if (!a) return;
+    const x = this.spawnX(a);
+    a.body.setTransform({ x, y: this.spawnHeight() }, 0);
+    a.body.setLinearVelocity({ x: 0, y: 0 });
+    a.body.setAngularVelocity(0);
+    a.targetX = x;
+    a.targetRot = 0;
+  }
+
+  /** derruba a torre: toda peça vira dinâmica e é lançada para cima/lados */
+  shatter() {
+    for (const b of this.placed) {
+      if (!b.isDynamic()) b.setDynamic();
+      b.setAwake(true);
+      b.setLinearVelocity({ x: (Math.random() * 2 - 1) * 6, y: 4 + Math.random() * 6 });
+    }
+    this.events.push({ type: 'explode', x: 0, y: this.towerTop });
   }
 
   /** peças apoiadas: alcançáveis a partir da ilha (ou ilha flutuante) por contatos encostados */
@@ -464,7 +474,7 @@ export class Game {
 
   step(dt: number, input: Input) {
     const p = this.p;
-    if (!this.active) {
+    if (!this.active && !this.spawnPaused) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) this.spawn();
     }
@@ -577,7 +587,6 @@ export class Game {
     this.bestHeight = Math.max(this.bestHeight, top);
     this.maxSpeed = maxSpeed;
     this.stableTime = maxSpeed < STABLE_SPEED && this.placed.size > 0 ? this.stableTime + dt : 0;
-    this.updateMagicClock(dt);
     this.spells.update(dt);
     this.curses.update(dt);
   }

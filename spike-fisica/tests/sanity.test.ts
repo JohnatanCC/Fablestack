@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { Game, type Input } from '../src/game';
+import { Board, type Input } from '../src/board';
 import { DEFAULTS } from '../src/config';
 
-describe('Game sanity', () => {
+describe('Board sanity', () => {
   it('spawns a piece after stepping with no input', () => {
-    const game = new Game({ ...DEFAULTS });
+    const game = new Board({ ...DEFAULTS });
     const input: Input = {
       moveLeft: false,
       moveRight: false,
@@ -14,7 +14,6 @@ describe('Game sanity', () => {
       pushLeft: false,
       pushRight: false,
       cast: false,
-      curse: false,
     };
     const dt = 1 / 60;
     for (let i = 0; i < 120; i++) game.step(dt, input);

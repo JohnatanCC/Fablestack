@@ -1,5 +1,5 @@
 import { Body } from 'planck';
-import type { Game, PieceData } from './game';
+import type { Board, PieceData } from './board';
 import type { PieceDef } from './pieces';
 import { ELEMENTS, Element } from './spells';
 
@@ -65,7 +65,7 @@ export class Curses {
   private weedSpreadT = 0;
   private crumbleT = new Map<Body, number>();
 
-  constructor(private g: Game) {}
+  constructor(private g: Board) {}
 
   reset() {
     this.slot = null;
@@ -100,16 +100,9 @@ export class Curses {
     return false;
   }
 
-  cast() {
-    const c = this.slot;
-    if (!c) return;
-    this.slot = null;
+  /** aplica o efeito nesta torre (bolha e peça na mão são tratadas em Board.receiveCurse). Devolve o alvo para o efeito visual. */
+  apply(c: Curse): { x: number; y: number } | undefined {
     const g = this.g;
-    // bolha d'água protege e estoura
-    if (g.spells.blockCurse()) {
-      g.events.push({ type: 'curseCast', curse: c, blocked: true });
-      return;
-    }
     let target: { x: number; y: number } | undefined;
     const top = this.topPieces(1)[0];
     if (top) target = { x: top.getPosition().x, y: top.getPosition().y };
@@ -130,7 +123,7 @@ export class Curses {
           }
           break;
         case 'fire':
-          if (top) this.launch('fireball', top, 0, g.spells.origin.x, g.spells.origin.y);
+          if (top) this.launch('fireball', top, 0, top.getPosition().x - 8, top.getPosition().y + 12);
           break;
       }
     } else {
@@ -158,20 +151,7 @@ export class Curses {
         }
       }
     }
-    this.resetHeldPiece();
-    g.events.push({ type: 'curseCast', curse: c, blocked: false, target });
-  }
-
-  /** maldição aplicada: a peça na mão volta para o ponto de nascimento */
-  private resetHeldPiece() {
-    const a = this.g.active;
-    if (!a) return;
-    const x = this.g.spawnX(a);
-    a.body.setTransform({ x, y: this.g.spawnHeight() }, 0);
-    a.body.setLinearVelocity({ x: 0, y: 0 });
-    a.body.setAngularVelocity(0);
-    a.targetX = x;
-    a.targetRot = 0;
+    return target;
   }
 
   private launch(kind: Projectile['kind'], target: Body, delay: number, sx: number, sy: number) {

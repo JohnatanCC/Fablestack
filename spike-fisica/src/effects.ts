@@ -1,5 +1,5 @@
 import type { Body } from 'planck';
-import type { GameEvent } from './game';
+import type { GameEvent } from './board';
 import type { Params } from './config';
 import { ARCANE_COLOR, ELEMENT_COLOR } from './spells';
 
@@ -60,6 +60,8 @@ export class Effects {
         return;
       case 'curseCast':
         if (!ev.blocked && ev.target) this.burst(ev.target.x, ev.target.y, 10, '214,48,74', 2.5, 0.16, -1, false);
+        return;
+      case 'curseSent':
         return;
       case 'lightning':
         this.flash = 1;

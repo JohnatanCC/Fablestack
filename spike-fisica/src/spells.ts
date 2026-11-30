@@ -1,5 +1,5 @@
 import { Body, Box } from 'planck';
-import type { Game, PieceData } from './game';
+import type { Board, PieceData } from './board';
 import { WATER_CELL } from './pieces';
 
 export type Element = 'air' | 'earth' | 'water' | 'fire';
@@ -65,7 +65,7 @@ export class Spells {
   /** de onde saem as bolas de fogo (espada do cavaleiro), atualizado pela tela */
   origin = { x: -6, y: 8 };
 
-  constructor(private g: Game) {}
+  constructor(private g: Board) {}
 
   reset() {
     this.slot = null;

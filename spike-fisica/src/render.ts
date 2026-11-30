@@ -1,4 +1,4 @@
-import type { Game, PieceData } from './game';
+import type { Board, PieceData } from './board';
 import type { Body } from 'planck';
 import type { Effects } from './effects';
 import { drawKnight, KnightState, withAlpha } from './knight';
@@ -13,7 +13,7 @@ export interface View {
   time: number;
 }
 
-export function render(ctx: CanvasRenderingContext2D, w: number, h: number, g: Game, view: View, fx: Effects) {
+export function render(ctx: CanvasRenderingContext2D, w: number, h: number, g: Board, view: View, fx: Effects) {
   const ppu = h / g.p.viewHeight; // pixels por bloco
   // a tremida da tela desloca o mundo inteiro
   const toX = (x: number) => w / 2 + (x + fx.shakeX) * ppu;
