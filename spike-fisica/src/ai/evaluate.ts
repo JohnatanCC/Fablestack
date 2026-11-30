@@ -27,8 +27,15 @@ export interface Weights {
   roughness: number; holes: number; support: number; gem: number;
 }
 
+/**
+ * height 1.0 → 0.3 e roughness 0.35 → 0.5 (bancada determinística, 24 sementes hard × easy):
+ * com a altura pesando mais que a aspereza, a IA erguia uma coluna fina na borda da ilha, que
+ * passa no assentamento de 1 s e tomba depois (15/24 vitórias, 166 peças perdidas). Com estes
+ * pesos ela alarga a base antes de subir: 23/24, 19 perdidas. Perto da Gema o bônus gem continua
+ * puxando para cima.
+ */
 export const DEFAULT_WEIGHTS: Weights = {
-  height: 1.0, lost: 12, tilt: 4, residual: 2, roughness: 0.35, holes: 1.0, support: 0.8, gem: 1.5,
+  height: 0.3, lost: 12, tilt: 4, residual: 2, roughness: 0.5, holes: 1.0, support: 0.8, gem: 1.5,
 };
 
 const DT = 1 / 30;
