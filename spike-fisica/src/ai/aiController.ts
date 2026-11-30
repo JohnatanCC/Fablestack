@@ -3,7 +3,7 @@ import type { Board, Input, PieceData } from '../board';
 import { EMPTY_INPUT, type Controller, type Difficulty, type MatchView } from '../controllers';
 import type { PieceDef } from '../pieces';
 import type { Candidate } from './candidates';
-import { DIFFICULTY, type DifficultyProfile } from './difficulty';
+import { DIFFICULTY, pickIndex, type DifficultyProfile } from './difficulty';
 import type { SimResult } from './evaluate';
 import { Planner } from './planner';
 import { shouldCast } from './spellBrain';
@@ -92,8 +92,9 @@ export class AIController implements Controller {
     }
     this.lastY = y;
     this.sincePlanStart += dt;
-    // replanejamento periódico só enquanto ainda dá tempo de mudar de ideia
-    if (this.sincePlanStart >= REPLAN_EVERY && !this.committed(y)) replan = true;
+    // replanejamento periódico só enquanto ainda dá tempo de mudar de ideia, e só depois de o
+    // plano anterior terminar (senão um plano lento, dividido com outras IAs, nunca acabaria)
+    if (this.sincePlanStart >= REPLAN_EVERY && this.planner.done && !this.committed(y)) replan = true;
 
     if (replan) {
       this.planner.start(board, def, { enchant: a.enchant, soap: a.soap }, this.profile.candidates, ctx.gemHeight);
@@ -125,12 +126,7 @@ export class AIController implements Controller {
   private pick(y: number) {
     const ranked = this.planner.ranked();
     if (!ranked.length || this.committed(y)) return;
-    const w = this.profile.pickWeights.slice(0, ranked.length);
-    const total = w.reduce((s, v) => s + v, 0);
-    let roll = this.roll * total;
-    let i = 0;
-    while (i < w.length - 1 && roll >= w[i]) roll -= w[i++];
-    const best = ranked[i];
+    const best = ranked[pickIndex(this.profile.pickWeights, ranked.length, this.roll)];
     // o plano atual continua quase tão bom? fica com ele (evita ficar indo e voltando por ruído)
     const cur = this.chosen;
     const same = cur && ranked.find((q) => q.c.rot === cur.c.rot && Math.abs(q.c.x - cur.c.x) < 1e-6);

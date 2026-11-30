@@ -43,14 +43,54 @@ const QUARTER = Math.PI / 2;
 /** Solta o candidato numa cópia invisível da torre, deixa a física assentar e mede o resultado. */
 export function simulate(real: Board, def: PieceDef, c: Candidate,
   opts: { enchant?: Element | null; soap?: boolean } = {}): SimResult {
-  const sim = cloneBoard(real);
-  const lost0 = sim.lost;
-  sim.placeTestPiece(def, c.x, c.rot, c.landY + DROP_ABOVE, opts);
-  const test = sim.active!.body;
+  const s = new Simulation(real, def, c, opts);
+  s.advance(Infinity);
+  return s.result();
+}
 
-  for (let i = 0; i < MAX_FALL_STEPS && sim.active; i++) sim.step(DT, EMPTY_INPUT);
-  for (let i = 0; i < SETTLE_STEPS; i++) sim.step(DT, EMPTY_INPUT);
+/**
+ * A mesma simulação de simulate(), mas retomável: advance() roda passos de física até um prazo,
+ * para o planejador poder espalhar uma simulação longa (torre alta) por vários quadros.
+ */
+export class Simulation {
+  private readonly sim: Board;
+  private readonly test: Body;
+  private readonly lost0: number;
+  private readonly baseTop: number;
+  private readonly support: number;
+  private fallSteps = 0;
+  private settleSteps = 0;
 
+  constructor(real: Board, def: PieceDef, c: Candidate, opts: { enchant?: Element | null; soap?: boolean } = {}) {
+    this.sim = cloneBoard(real);
+    this.lost0 = this.sim.lost;
+    this.baseTop = real.towerTop;
+    this.support = c.support;
+    this.sim.placeTestPiece(def, c.x, c.rot, c.landY + DROP_ABOVE, opts);
+    this.test = this.sim.active!.body;
+  }
+
+  get done(): boolean {
+    return this.settleSteps >= SETTLE_STEPS;
+  }
+
+  /** roda passos até terminar ou até performance.now() passar de deadline (sempre ao menos um); true quando terminou */
+  advance(deadline: number): boolean {
+    do {
+      if (this.done) return true;
+      if (this.fallSteps < MAX_FALL_STEPS && this.sim.active) this.fallSteps++;
+      else this.settleSteps++;
+      this.sim.step(DT, EMPTY_INPUT);
+    } while (performance.now() < deadline);
+    return this.done;
+  }
+
+  result(): SimResult {
+    return measure(this.sim, this.test, this.lost0, this.baseTop, this.support);
+  }
+}
+
+function measure(sim: Board, test: Body, lost0: number, baseTop: number, support: number): SimResult {
   let lost = sim.lost - lost0;
   let tilt = 0;
   for (const b of sim.placed) {
@@ -68,13 +108,13 @@ export function simulate(real: Board, def: PieceDef, c: Candidate,
   return {
     landed,
     lost,
-    heightGain: sim.towerTop - real.towerTop,
+    heightGain: sim.towerTop - baseTop,
     top: sim.towerTop,
     tilt,
     residual: sim.maxSpeed,
     roughness,
     holes,
-    support: c.support,
+    support,
   };
 }
 

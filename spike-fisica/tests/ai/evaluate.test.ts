@@ -3,7 +3,7 @@ import { Board, type Input, type PieceData } from '../../src/board';
 import { DEFAULTS } from '../../src/config';
 import { PIECES } from '../../src/pieces';
 import { listCandidates, type Candidate } from '../../src/ai/candidates';
-import { simulate, score } from '../../src/ai/evaluate';
+import { simulate, score, Simulation } from '../../src/ai/evaluate';
 
 const NONE: Input = {
   moveLeft: false, moveRight: false, rotateCW: false, rotateCCW: false,
@@ -108,5 +108,18 @@ describe('simulate + score', () => {
     const warm = performance.now() - t1;
     console.log(`[cost guard] simulate on 10-piece tower: first ${first.toFixed(1)} ms, warm ${warm.toFixed(1)} ms`);
     expect(warm).toBeLessThan(60);
+  });
+
+  it('a simulation split into tiny slices gives the same result as simulate', () => {
+    const b = emptyBoard();
+    b.stressTower(6);
+    run(b, 180);
+    const c = cand(b, 'O', 0, 0);
+    const whole = simulate(b, def('O'), c);
+    const s = new Simulation(b, def('O'), c);
+    let slices = 0;
+    while (!s.advance(0)) slices++; // prazo já vencido: um passo de física por chamada
+    expect(slices).toBeGreaterThan(10);
+    expect(s.result()).toEqual(whole);
   });
 });

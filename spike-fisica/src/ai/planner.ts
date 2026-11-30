@@ -2,7 +2,7 @@ import type { Board } from '../board';
 import type { PieceDef } from '../pieces';
 import type { Element } from '../spells';
 import { listCandidates, type Candidate } from './candidates';
-import { score, simulate, type SimResult } from './evaluate';
+import { score, Simulation, type SimResult } from './evaluate';
 
 /** distância mínima (blocos) entre o centro da peça planejada e a borda da ilha */
 const ISLAND_MARGIN = 0.5;
@@ -27,6 +27,9 @@ export class Planner {
   private results: RankedPlan[] = [];
   private startCount = 0;
   private slowest = 0;
+  /** simulação em andamento (pode atravessar vários work()) e o tempo já gasto nela */
+  private current: Simulation | null = null;
+  private currentMs = 0;
 
   start(board: Board, def: PieceDef, opts: { enchant: Element | null; soap: boolean }, n: number, gemHeight: number): void {
     this.board = board;
@@ -39,21 +42,36 @@ export class Planner {
     this.queue = listCandidates(board, def).filter((c) => Math.abs(c.x) <= reach + 1e-6)
       .sort((a, b) => b.probe - a.probe).slice(0, n);
     this.next = 0;
+    this.current = null;
     this.results = [];
     this.startCount++;
   }
 
-  /** simula candidatos enquanto houver orçamento (sempre ao menos um); true quando terminou */
+  /**
+   * avança as simulações até o orçamento acabar (sempre ao menos um passo de física); uma
+   * simulação longa continua no próximo work(). true quando todos os candidatos terminaram
+   */
   work(budgetMs: number): boolean {
     if (this.done) return true;
     const t0 = performance.now();
+    const deadline = t0 + budgetMs;
     do {
-      const c = this.queue[this.next++];
+      const c = this.queue[this.next];
       const s0 = performance.now();
-      const r = simulate(this.board!, this.def!, c, this.opts);
-      this.slowest = Math.max(this.slowest, performance.now() - s0);
-      this.results.push({ c, r, s: score(r, this.gemHeight) });
-    } while (!this.done && performance.now() - t0 < budgetMs);
+      if (!this.current) {
+        this.current = new Simulation(this.board!, this.def!, c, this.opts);
+        this.currentMs = 0;
+      }
+      const finished = this.current.advance(deadline);
+      this.currentMs += performance.now() - s0;
+      if (finished) {
+        const r = this.current.result();
+        this.slowest = Math.max(this.slowest, this.currentMs);
+        this.results.push({ c, r, s: score(r, this.gemHeight) });
+        this.current = null;
+        this.next++;
+      }
+    } while (!this.done && performance.now() < deadline);
     return this.done;
   }
 
