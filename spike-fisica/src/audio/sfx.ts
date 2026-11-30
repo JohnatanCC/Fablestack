@@ -44,7 +44,8 @@ export class VoiceGate {
   release(id: number): void { this.voices.delete(id); }
 }
 
-export interface PlayOpts { intensity?: number; pan?: number; priority?: number; arcane?: boolean }
+/** gain (0..1, default 1) multiplies the final output level without touching pitch/timbre (e.g. AI volume x0.35) */
+export interface PlayOpts { intensity?: number; pan?: number; priority?: number; arcane?: boolean; gain?: number }
 
 interface Handle { stop(): void; setParam?(v: number): void }
 
@@ -113,10 +114,12 @@ export class Sfx {
         this.applyMaster();
       } catch { this.ctx = null; this.master = null; return; }
     }
-    try { if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {}); } catch { /* ignore */ }
+    // retry on every gesture until running (suspended, or iOS 'interrupted')
+    try { if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => {}); } catch { /* ignore */ }
   }
 
-  private ready(): boolean { return this.unlocked && !!this.ctx && !!this.master && !this._muted; }
+  /** only while the context is actually running: a suspended context never fires onended, so voices would leak in the gate */
+  private ready(): boolean { return this.unlocked && !!this.ctx && this.ctx.state === 'running' && !!this.master && !this._muted; }
 
   play(name: SfxName, o: PlayOpts = {}): void {
     if (!this.ready()) return;
@@ -172,7 +175,8 @@ export class Sfx {
     const arcane = !!o.arcane;
     let pitchMul = arcane ? 2 : 1;
     if (name === 'land') pitchMul *= 1 - 0.3 * intensity; // harder impacts are deeper
-    const level = r.vol * (name === 'land' ? 0.4 + 0.6 * intensity : 0.3 + 0.7 * intensity);
+    const gain = clamp(o.gain ?? 1, 0, 1);
+    const level = gain * r.vol * (name === 'land' ? 0.4 + 0.6 * intensity : 0.3 + 0.7 * intensity);
     const attack = r.attack ?? 0.005;
     const dur = r.dur;
 

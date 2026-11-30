@@ -98,9 +98,10 @@ function stopSfx() {
   sfxStats.loops.clear();
   sfx.stopAll();
 }
-// o AudioContext é criado/retomado no primeiro gesto (e retomado em gestos seguintes, se suspenso)
-addEventListener('pointerdown', () => sfx.unlock());
-addEventListener('keydown', () => sfx.unlock());
+// o AudioContext é criado no primeiro gesto e retomado em cada gesto enquanto não estiver tocando.
+// No celular o toque só conta como ativação no fim (pointerup/touchend; os botões de toque chamam
+// preventDefault e não geram click), então tenta em todos.
+for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(type, () => sfx.unlock());
 
 function restartMatch(cfg?: MatchConfig) {
   stopSfx();
@@ -344,7 +345,7 @@ function updateSfx(pulses: { moved: boolean; rotated: boolean; softDrop: boolean
       const i = pl.index;
       const o: PlayOpts = pl.human
         ? { intensity: 1, pan: 0, priority: 2 }
-        : { intensity: AI_GAIN, pan: panForIsland(i, n), priority: 1 };
+        : { intensity: 1, gain: AI_GAIN, pan: panForIsland(i, n), priority: 1 };
       if (pl.channel > 0) want.set(`channel-${i}`, { name: 'channel', o, param: pl.channel / CHANNEL_TIME });
       if (pl.board.curses.stormTime > 0) want.set(`storm-${i}`, { name: 'curseStorm', o });
       if (pl.board.curses.quakeTime > 0) want.set(`quake-${i}`, { name: 'curseQuake', o });
@@ -384,7 +385,7 @@ function frame(now: number) {
   // fora do jogo (pausa ou fim de partida) ninguém lê o controle: descarta toques acumulados
   if (paused || match.state !== 'playing') controls.poll(0);
   const pulses = controls.takePulses();
-  const live = !paused && match.state === 'playing';
+  const live = !paused && match.state === 'playing' && !document.hidden;
   syncKnights();
 
   // câmera global em dois estágios (o alvo também é suavizado): x, y e altura vista (zoom)
@@ -419,12 +420,12 @@ function frame(now: number) {
     const ox = match.islandX(i);
     // sons: o humano no centro, as IAs pela posição fixa da ilha (e mais baixas)
     const who = { human: pl.human, solo, pan: pl.human ? 0 : panForIsland(i, nPlayers) };
-    const gain = pl.human ? 1 : AI_GAIN;
+    const gain = pl.human ? 1 : AI_GAIN; // volume das IAs (só na visão global: na solo cuesFor já as cala)
     for (const ev of pl.board.events) {
       for (const c of cuesFor(ev, who)) {
         // terremoto e tempestade tocam como sons contínuos (abaixo) enquanto a maldição dura
         if (c.name === 'curseQuake' || c.name === 'curseStorm') continue;
-        playSfx(c.name, { intensity: c.intensity * gain, pan: c.pan, priority: c.priority, arcane: c.arcane });
+        playSfx(c.name, { intensity: c.intensity, gain, pan: c.pan, priority: c.priority, arcane: c.arcane });
       }
       if (ev.type === 'cast') {
         kn.castT = CAST_TIME;

@@ -62,6 +62,26 @@ describe('Sfx headless', () => {
       s.muted = true;
     }).not.toThrow();
   });
+  it('does not take gate voices while the context is suspended, and retries resume on each unlock', () => {
+    let resumes = 0;
+    const fake = {
+      state: 'suspended',
+      sampleRate: 8000,
+      destination: {},
+      currentTime: 0,
+      createGain: () => ({ gain: { value: 0 }, connect() {} }),
+      createBuffer: (_c: number, n: number) => ({ getChannelData: () => new Float32Array(n) }),
+      resume: () => { resumes++; return Promise.resolve(); },
+    };
+    const s = new Sfx({ ctxFactory: () => fake as unknown as AudioContext });
+    s.unlock();
+    s.unlock();
+    expect(resumes).toBe(2);
+    for (let i = 0; i < 20; i++) s.play('land', { priority: 2 });
+    s.startLoop('channel', 'k');
+    const gate = (s as unknown as { gate: VoiceGate }).gate;
+    expect(gate.active).toBe(0);
+  });
   it('is a no-op before unlock', () => {
     const s = new Sfx({ ctxFactory: () => { throw new Error('must not be called'); } });
     expect(() => { s.play('land'); s.startLoop('channel', 'k'); s.stopAll(); }).not.toThrow();
