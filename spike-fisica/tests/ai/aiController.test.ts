@@ -66,7 +66,8 @@ describe('AIController', () => {
     withSeed(7, () => {
       let castNow = false;
       const opponent: Controller = { poll: () => ({ ...EMPTY_INPUT, cast: castNow }) };
-      const ai = new AIController('normal', mulberry32(5));
+      // orçamento por passos (determinístico): com a máquina carregada o modo por tempo às vezes não terminava o plano
+      const ai = new AIController('normal', mulberry32(5), { budget: 'steps' });
       const spy = new Spy(ai);
       const m = new Match({ ...DEFAULTS, gemHeight: 60 }, { mode: 'race', aiCount: 1, difficulty: 'normal' },
         opponent, () => spy);
@@ -335,7 +336,7 @@ describe('AI scheduling and determinism', () => {
     expect(a.pieces[0].length).toBeGreaterThan(5);
     expect(a.choices.length).toBeGreaterThan(5);
     expect(b).toEqual(a);
-  }, 60_000);
+  }, 240_000); // teste de correção (não de velocidade): pesado, e mais lento com os outros arquivos em paralelo
 });
 
 describe('AI without a simulated plan yet', () => {
