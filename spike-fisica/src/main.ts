@@ -2,7 +2,8 @@ import './style.css';
 import { DEFAULTS, loadParams, saveParams, SLIDERS, ParamKey } from './config';
 import { Match, type Animal, type MatchConfig } from './match';
 import { RaceBar } from './racebar';
-import { DropAI, HumanController, type Difficulty } from './controllers';
+import { HumanController, type Difficulty } from './controllers';
+import { AIController } from './ai/aiController';
 import { cameraTarget, type Cam } from './camera';
 import { Controls } from './input';
 import { isRace, render, View } from './render';
@@ -22,7 +23,8 @@ const configFromParams = (): MatchConfig => ({
   aiCount: Math.min(3, Math.max(1, Math.round(params.aiCount))) as 1 | 2 | 3,
   difficulty: DIFFICULTIES[difficultyIndex()],
 });
-const match = new Match(params, configFromParams(), new HumanController(controls), () => new DropAI());
+const match = new Match(params, configFromParams(), new HumanController(controls),
+  (_i, d) => new AIController(d));
 const fx = new Effects(params);
 
 /** câmera solo (só a torre do jogador) ou global; o Treino é sempre solo */

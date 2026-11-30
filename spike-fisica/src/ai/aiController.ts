@@ -1,0 +1,163 @@
+import type { Body } from 'planck';
+import type { Board, Input, PieceData } from '../board';
+import { EMPTY_INPUT, type Controller, type Difficulty, type MatchView } from '../controllers';
+import type { PieceDef } from '../pieces';
+import type { Candidate } from './candidates';
+import { DIFFICULTY, type DifficultyProfile } from './difficulty';
+import type { SimResult } from './evaluate';
+import { Planner } from './planner';
+
+export interface ChosenPlan {
+  c: Candidate;
+  r: SimResult;
+}
+
+/** quadros entre dois pulsos (giro ou passo lateral) */
+const PULSE_FRAMES = 6;
+/** replaneja a cada tanto tempo mesmo sem nada acontecer */
+const REPLAN_EVERY = 2;
+/** a peça na mão subiu mais que isso de um quadro para o outro: maldição a mandou de volta */
+const RESET_JUMP = 2;
+const QUARTER = Math.PI / 2;
+/** para de acelerar a queda a esta altura (blocos) acima do pouso previsto */
+const SOFT_DROP_CLEARANCE = 3;
+/** abaixo desta altura (blocos) acima do pouso previsto o plano fica travado */
+const COMMIT_HEIGHT = 4;
+/** diferença de nota (blocos de altura) que justifica trocar de plano na mesma peça */
+const KEEP_MARGIN = 1;
+
+/**
+ * Oponente controlado pelo computador: planeja em fatias de tempo a cada quadro e guia a peça
+ * com os mesmos pulsos de Input que um jogador humano produz.
+ */
+export class AIController implements Controller {
+  readonly planner = new Planner();
+  private readonly profile: DifficultyProfile;
+  private chosen: ChosenPlan | null = null;
+  /** plano anterior da mesma peça: seguido durante o tempo de reação do novo */
+  private previous: ChosenPlan | null = null;
+  private sincePick = 0;
+  private sincePlanStart = 0;
+  private body: Body | null = null;
+  private lastY = 0;
+  private lastLost = 0;
+  private lastPlaced = 0;
+  private cooldown = 0;
+  /** sorteio da peça atual (0..1) usado para escolher entre os melhores planos */
+  private roll = 0;
+
+  constructor(difficulty: Difficulty, private rng: () => number = Math.random) {
+    this.profile = DIFFICULTY[difficulty];
+  }
+
+  /** o plano escolhido para a peça na mão (null enquanto ainda não há um) */
+  get plan(): ChosenPlan | null {
+    return this.chosen;
+  }
+
+  poll(dt: number, board: Board, ctx: MatchView): Input {
+    const input: Input = { ...EMPTY_INPUT, cast: this.decideCast(board, ctx) };
+    const a = board.active;
+    const lostMore = board.lost > this.lastLost || board.placed.size < this.lastPlaced;
+    this.lastLost = board.lost;
+    this.lastPlaced = board.placed.size;
+    if (this.cooldown > 0) this.cooldown--;
+    if (!a) {
+      this.body = null;
+      return input;
+    }
+
+    const def = (a.body.getUserData() as PieceData).def;
+    const y = a.body.getPosition().y;
+    let replan = lostMore;
+    if (a.body !== this.body) {
+      this.body = a.body;
+      this.chosen = this.previous = null;
+      this.roll = this.rng();
+      replan = true;
+    } else if (y > this.lastY + RESET_JUMP) {
+      replan = true;
+    }
+    this.lastY = y;
+    this.sincePlanStart += dt;
+    // replanejamento periódico só enquanto ainda dá tempo de mudar de ideia
+    if (this.sincePlanStart >= REPLAN_EVERY && !this.committed(y)) replan = true;
+
+    if (replan) {
+      this.planner.start(board, def, { enchant: a.enchant, soap: a.soap }, this.profile.candidates, ctx.gemHeight);
+      this.sincePlanStart = 0;
+      if (this.planner.done) this.pick(y);
+      else if (this.planner.work(this.profile.budgetMs)) this.pick(y);
+    } else if (!this.planner.done) {
+      if (this.planner.work(this.profile.budgetMs)) this.pick(y);
+    }
+
+    this.sincePick += dt;
+    const target = this.sincePick >= this.profile.reaction ? this.chosen : this.previous;
+    if (target) this.steer(board, def, target.c, input);
+    return input;
+  }
+
+  /** a peça já está perto de pousar no plano atual: trocar agora a arrastaria pela torre */
+  private committed(y: number): boolean {
+    return !!this.chosen && y - this.chosen.c.landY < COMMIT_HEIGHT;
+  }
+
+  /** escolhe entre os melhores planos segundo pickWeights (um sorteio por peça) */
+  private pick(y: number) {
+    const ranked = this.planner.ranked();
+    if (!ranked.length || this.committed(y)) return;
+    const w = this.profile.pickWeights.slice(0, ranked.length);
+    const total = w.reduce((s, v) => s + v, 0);
+    let roll = this.roll * total;
+    let i = 0;
+    while (i < w.length - 1 && roll >= w[i]) roll -= w[i++];
+    const best = ranked[i];
+    // o plano atual continua quase tão bom? fica com ele (evita ficar indo e voltando por ruído)
+    const cur = this.chosen;
+    const same = cur && ranked.find((q) => q.c.rot === cur.c.rot && Math.abs(q.c.x - cur.c.x) < 1e-6);
+    if (same && same.s >= best.s - KEEP_MARGIN) {
+      this.chosen = { c: same.c, r: same.r };
+      return;
+    }
+    this.previous = this.chosen;
+    this.chosen = { c: best.c, r: best.r };
+    this.sincePick = 0;
+  }
+
+  /** gira pelo caminho mais curto, depois anda até o x do plano; acelera a queda quando alinhada */
+  private steer(board: Board, def: PieceDef, c: Candidate, input: Input) {
+    const a = board.active!;
+    const rotDiff = (((c.rot - a.targetRot) % 4) + 4) % 4;
+    const planX = board.gridX(def, c.rot, c.x);
+    if (rotDiff !== 0) {
+      if (this.cooldown === 0) {
+        if (rotDiff === 3) input.rotateCW = true;
+        else input.rotateCCW = true;
+        this.cooldown = PULSE_FRAMES;
+      }
+    } else if (Math.abs(a.targetX - planX) > 1e-6) {
+      if (this.cooldown === 0) {
+        if (planX > a.targetX) input.moveRight = true;
+        else input.moveLeft = true;
+        this.cooldown = PULSE_FRAMES;
+      }
+    } else if (this.profile.softDrop) {
+      const pos = a.body.getPosition();
+      let ang = (a.body.getAngle() - a.targetRot * QUARTER) % (2 * Math.PI);
+      if (ang > Math.PI) ang -= 2 * Math.PI;
+      if (ang < -Math.PI) ang += 2 * Math.PI;
+      // acelera só enquanto está longe de pousar: a batida em alta velocidade derruba a torre
+      input.softDrop = Math.abs(pos.x - a.targetX) < 0.05 && Math.abs(ang) < 0.05
+        && pos.y > c.landY + SOFT_DROP_CLEARANCE;
+    }
+  }
+
+  /**
+   * Decide se lança a magia guardada. Por enquanto só maldições, assim que chegam;
+   * o SpellBrain (feitiços, alvo e momento) entra aqui depois.
+   */
+  private decideCast(board: Board, _ctx: MatchView): boolean {
+    return !!board.curses.slot && !board.spells.slot;
+  }
+}
