@@ -366,7 +366,8 @@ export class Board {
   private connectedToGround(): Set<Body> {
     const seen = new Set<Body>();
     // peças endurecidas (estáticas) também valem como chão: o motor não cria contato entre corpos fixos
-    const fixedPieces = [...this.placed].filter((b) => b.isStatic());
+    // peças flutuantes (Ar) ficam presas por magia, sem encostar em nada: também valem como chão
+    const fixedPieces = [...this.placed].filter((b) => b.isStatic() || this.spells.floaties.has(b));
     for (const b of fixedPieces) seen.add(b);
     const queue: Body[] = [this.island, ...this.spells.floatIslands, ...fixedPieces];
     while (queue.length) {
@@ -461,10 +462,13 @@ export class Board {
       this.statusOf(a.body).soap = true;
       this.refreshMaterial(a.body);
     }
-    this.spells.onRelease(a.body, a.enchant);
+    // entra na lista ANTES do feitiço: a Água destrói a peça (vira blocos) e, se fosse depois,
+    // o corpo destruído voltava para a lista como "fantasma" (com velocidade congelada, a torre
+    // nunca mais contava como parada)
     (a.body.getUserData() as PieceData).state = 'placed';
     this.addPlaced(a.body);
     this.placedCount++;
+    this.spells.onRelease(a.body, a.enchant);
     this.active = null;
     this.spawnTimer = SPAWN_DELAY;
   }

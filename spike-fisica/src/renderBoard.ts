@@ -3,7 +3,7 @@ import type { Body } from 'planck';
 import type { Effects } from './effects';
 import { withAlpha } from './knight';
 import { drawPieceArt, drawPieceDeco } from './art';
-import { ELEMENT_COLOR, FloatIslandData } from './spells';
+import { ELEMENT_COLOR, FloatIslandData, floatBob } from './spells';
 import type { Projectile } from './curses';
 
 /**
@@ -76,7 +76,9 @@ export function drawBoard(
     const pos = b.getPosition();
     const wob = fx.offset(b);
     ctx.save();
-    ctx.translate(toX(pos.x + wob.dx), toY(pos.y));
+    // peça flutuante (Ar) balança só no desenho
+    const fl = g.spells.floaties.get(b);
+    ctx.translate(toX(pos.x + wob.dx), toY(pos.y + (fl ? floatBob(fl.t) : 0)));
     ctx.rotate(-b.getAngle() - wob.rot);
     const lw = Math.max(1, Math.round(ppu * 0.08));
     const ench = data.enchant;
@@ -197,7 +199,9 @@ export function drawBoard(
     const pos = b.getPosition();
     const wob = fx.offset(b);
     ctx.save();
-    ctx.translate(toX(pos.x + wob.dx), toY(pos.y));
+    // peça flutuante (Ar) balança só no desenho
+    const fl = g.spells.floaties.get(b);
+    ctx.translate(toX(pos.x + wob.dx), toY(pos.y + (fl ? floatBob(fl.t) : 0)));
     ctx.rotate(-b.getAngle() - wob.rot);
     if (g.status.get(b)?.burned) ctx.globalAlpha = 0.55;
     drawPieceDeco(ctx, data.def, ppu, view.time);
