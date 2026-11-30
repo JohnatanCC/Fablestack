@@ -8,6 +8,7 @@ import { cameraTarget, type Cam } from './camera';
 import { Controls } from './input';
 import { isRace, render, View } from './render';
 import { Effects } from './effects';
+import { Music, nearGem } from './music';
 import { CAST_TIME, KnightState, swordTip } from './knight';
 import { ARCANE_COLOR, ELEMENT_COLOR, ELEMENT_NAME, Element } from './spells';
 import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
@@ -61,8 +62,14 @@ function syncKnights() {
 }
 syncKnights();
 
+// trilha: calma em loop, frenética perto da Gema
+const music = new Music(`${import.meta.env.BASE_URL}audio/corrida.mp3`, `${import.meta.env.BASE_URL}audio/corrida-frenetico.mp3`);
+let musicIntense = false;
+
 function restartMatch(cfg?: MatchConfig) {
   match.restart(cfg);
+  music.restart();
+  musicIntense = false;
   fx.clear();
   view.knights = [];
   syncKnights();
@@ -165,6 +172,11 @@ $('b-diff').onclick = () => {
 const toggleSolo = () => { view.solo = !view.solo; syncRaceButtons(); };
 $('b-solo').onclick = toggleSolo;
 addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSolo(); });
+const syncMusicButton = () => { $('b-music').textContent = music.muted ? 'Música: desligada' : 'Música: ligada'; };
+const toggleMusic = () => { music.toggleMute(); syncMusicButton(); };
+$('b-music').onclick = toggleMusic;
+addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMusic(); });
+syncMusicButton();
 syncRaceButtons();
 
 // fim de partida
@@ -295,6 +307,13 @@ function frame(now: number) {
   }
   fx.update(paused ? 0 : elapsed * params.timeScale);
 
+  // música: frenética quando alguém está perto da Gema (só na corrida, durante a partida)
+  if (match.mode === 'race' && match.state === 'playing') {
+    musicIntense = nearGem(match.players.map((pl) => pl.board.towerTop), match.players.some((pl) => pl.channel > 0), params.gemHeight, musicIntense);
+  } else musicIntense = false;
+  music.setIntense(musicIntense);
+  music.update(elapsed);
+
   if (pixelMode) {
     render(lowCtx, low.width, low.height, match, view, fx);
     ctx.imageSmoothingEnabled = false;
@@ -393,4 +412,4 @@ function updateBadge() {
 }
 
 // expõe para depuração no console
-Object.assign(window as unknown as Record<string, unknown>, { match, fx, view });
+Object.assign(window as unknown as Record<string, unknown>, { match, fx, view, music });
