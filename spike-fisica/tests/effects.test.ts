@@ -51,6 +51,27 @@ describe('Effects', () => {
     }
   });
 
+  it('per-frame emitters (trail, sparkle, channel) respect the 400 cap', () => {
+    const fx = new Effects({ ...DEFAULTS });
+    for (let i = 0; i < 600; i++) {
+      fx.trail(0, 5, '255,0,0', 1 / 30);
+      fx.sparkle(0, 5, '0,255,0', 0.5);
+      fx.channel(0, 5, 10, 1, 0.5);
+      expect(fx.particleCount).toBeLessThanOrEqual(MAX_PARTICLES);
+    }
+    expect(fx.particleCount).toBe(MAX_PARTICLES);
+  });
+
+  it('victory makes a beam that expires, and keeps the cap', () => {
+    const fx = new Effects({ ...DEFAULTS });
+    fx.victory(13, { x: 0, top: 10 }, [{ x: 20, top: 8 }, { x: 40, top: 6 }, { x: 60, top: 7 }]);
+    expect(fx.beamCount).toBe(1);
+    expect(fx.particleCount).toBeLessThanOrEqual(MAX_PARTICLES);
+    expect(fx.flash).toBe(1);
+    fx.update(2);
+    expect(fx.beamCount).toBe(0);
+  });
+
   it('lost makes a splash at sea level', () => {
     const fx = new Effects({ ...DEFAULTS });
     fx.handle({ type: 'lost', x: 3, y: -12 }, 10);

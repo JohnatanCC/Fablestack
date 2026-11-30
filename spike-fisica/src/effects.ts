@@ -11,7 +11,7 @@ interface Wobble {
   phase: number;
 }
 
-interface Puff {
+export interface Puff {
   x: number;
   y: number;
   vx: number;
@@ -22,6 +22,14 @@ interface Puff {
   color: string; // "r,g,b"
   gravity: number; // blocos/s² (negativo = sobe)
   grow: boolean; // fumaça cresce; faísca encolhe
+}
+
+interface Beam {
+  x: number; // mundo
+  top: number; // y do topo da torre vencedora
+  gemY: number;
+  life: number;
+  dur: number;
 }
 
 interface Ring {
@@ -37,6 +45,7 @@ interface Ring {
 /** teto global de partículas (as mais antigas saem primeiro) */
 export const MAX_PARTICLES = 400;
 const MAX_RINGS = 24;
+const BEAM_DUR = 1.5;
 const SEA_Y = -1.4; // nível do mar (mesmo valor desenhado em render.ts)
 const WOOD_ART: ArtId[] = ['crate', 'bridge', 'lamp', 'banner'];
 
@@ -53,6 +62,7 @@ export class Effects {
   private wobbles = new Map<Body, Wobble>();
   private puffs: Puff[] = [];
   private rings: Ring[] = [];
+  private beams: Beam[] = [];
   private shakeT = 0;
   private shakeAmp = 0;
   shakeX = 0;
@@ -65,12 +75,85 @@ export class Effects {
   /** offsetX: posição da ilha do tabuleiro que gerou o evento (as posições do evento são locais) */
   handle(ev: GameEvent, offsetX: number, shakeWeight = 1) {
     this.dispatch(ev, offsetX, shakeWeight);
+    this.trim();
+  }
+
+  private trim() {
     if (this.puffs.length > MAX_PARTICLES) this.puffs.splice(0, this.puffs.length - MAX_PARTICLES);
     if (this.rings.length > MAX_RINGS) this.rings.splice(0, this.rings.length - MAX_RINGS);
   }
 
+  /** partícula avulsa (emissores por quadro): passa pelo mesmo teto global de 400 */
+  emit(pf: Puff) {
+    this.puffs.push(pf);
+    this.trim();
+  }
+
+  /** rastro da espada: pontinhos da cor da magia que somem rápido (≈90/s) */
+  trail(x: number, y: number, color: string, dt: number) {
+    for (let n = this.count(90 * dt); n > 0; n--) {
+      const max = 0.28 + Math.random() * 0.15;
+      this.emit({
+        x: x + (Math.random() - 0.5) * 0.12, y: y + (Math.random() - 0.5) * 0.12,
+        vx: (Math.random() - 0.5) * 0.6, vy: (Math.random() - 0.5) * 0.6, life: max, max,
+        size: 0.1 + Math.random() * 0.06, color, gravity: 0, grow: false,
+      });
+    }
+  }
+
+  /** brilhos subindo de uma peça encantada (≈22/s) */
+  sparkle(x: number, y: number, color: string, dt: number) {
+    for (let n = this.count(22 * dt); n > 0; n--) {
+      const max = 0.5 + Math.random() * 0.3;
+      this.emit({
+        x: x + (Math.random() - 0.5) * 1.2, y: y + (Math.random() - 0.5) * 0.8,
+        vx: (Math.random() - 0.5) * 0.4, vy: 1 + Math.random() * 0.8, life: max, max,
+        size: 0.06 + Math.random() * 0.05, color, gravity: -1, grow: false,
+      });
+    }
+  }
+
+  /** canalização: partículas sobem do topo da torre em direção à Gema; ritmo ∝ progresso (0..1) */
+  channel(x: number, topY: number, gemY: number, progress: number, dt: number) {
+    const rise = Math.max(1.5, gemY - topY);
+    for (let n = this.count((6 + 30 * progress) * dt); n > 0; n--) {
+      const max = 0.7 + Math.random() * 0.4;
+      this.emit({
+        x: x + (Math.random() - 0.5) * 1.4, y: topY + Math.random() * 0.4,
+        vx: (Math.random() - 0.5) * 0.3, vy: rise / max * 2.2, life: max, max,
+        size: 0.07 + Math.random() * 0.06, color: '210,150,255', gravity: 0, grow: false,
+      });
+    }
+  }
+
+  private count(rate: number) {
+    return Math.floor(rate) + (Math.random() < rate % 1 ? 1 : 0);
+  }
+
+  /**
+   * Vitória: raio de luz da Gema até o topo da torre vencedora, clarão, e a torre de cada perdedor
+   * se despedaça (mais partículas e tremida forte). Tudo respeita o teto de partículas.
+   */
+  victory(gemY: number, winner: { x: number; top: number }, losers: { x: number; top: number }[]) {
+    this.beams.push({ x: winner.x, top: winner.top, gemY, life: BEAM_DUR, dur: BEAM_DUR });
+    this.flash = 1;
+    this.shake(0.5 * this.p.shakeAmount);
+    this.burst(winner.x, winner.top, 22, '255,245,200', 5, 0.14, -1, false);
+    this.ring(winner.x, winner.top, 4, 0.7, '230,180,255');
+    for (const l of losers) {
+      const h = Math.max(1, l.top);
+      for (const f of [1, 0.65, 0.3]) {
+        this.burst(l.x, h * f, 14, '165,165,172', 3.5, 0.2, 4, false);
+        this.burst(l.x, h * f, 6, '255,200,120', 4.5, 0.12, 3, false);
+      }
+      this.ring(l.x, h, 3.5, 0.6, '255,170,90');
+    }
+    this.trim();
+  }
+
   get particleCount() { return this.puffs.length; }
   get ringCount() { return this.rings.length; }
+  get beamCount() { return this.beams.length; }
   particleXs() { return this.puffs.map((pf) => pf.x); }
   particleYs() { return this.puffs.map((pf) => pf.y); }
   particleColors() { return this.puffs.map((pf) => pf.color); }
@@ -259,6 +342,8 @@ export class Effects {
       rg.r = rg.max * (1 - (1 - k) * (1 - k)); // ease-out
     }
     this.rings = this.rings.filter((rg) => rg.life > 0);
+    for (const b of this.beams) b.life -= dt;
+    this.beams = this.beams.filter((b) => b.life > 0);
   }
 
   /** deslocamento visual (blocos) e giro (rad) de uma peça tremendo */
@@ -271,6 +356,7 @@ export class Effects {
   }
 
   drawDust(ctx: CanvasRenderingContext2D, toX: (x: number) => number, toY: (y: number) => number, ppu: number) {
+    this.drawBeams(ctx, toX, toY, ppu);
     // cor fixa (em cache) por partícula + globalAlpha: nada de montar rgba() a cada partícula
     let style = '';
     for (const pf of this.puffs) {
@@ -292,6 +378,7 @@ export class Effects {
     }
     // ondas de choque: um arco + stroke por anel
     if (this.rings.length) {
+      const lw = ctx.lineWidth;
       ctx.lineWidth = 4;
       for (const rg of this.rings) {
         ctx.globalAlpha = 0.8 * (rg.life / rg.dur);
@@ -300,14 +387,39 @@ export class Effects {
         ctx.arc(toX(rg.x), toY(rg.y), Math.max(1, rg.r * ppu), 0, Math.PI * 2);
         ctx.stroke();
       }
+      ctx.lineWidth = lw;
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** raio da vitória: três faixas sobrepostas com alpha (sem gradiente) */
+  private drawBeams(ctx: CanvasRenderingContext2D, toX: (x: number) => number, toY: (y: number) => number, ppu: number) {
+    for (const b of this.beams) {
+      const age = b.dur - b.life;
+      const env = Math.min(1, age / 0.12) * Math.min(1, b.life / 0.5);
+      const pulse = 1 + 0.08 * Math.sin(age * 40);
+      const x = toX(b.x);
+      const y0 = toY(b.gemY), y1 = toY(b.top);
+      const h = y1 - y0;
+      if (h <= 0) continue;
+      const w = ppu * pulse * (0.4 + 0.6 * env);
+      ctx.fillStyle = rgbStyle('190,120,255');
+      ctx.globalAlpha = 0.22 * env;
+      ctx.fillRect(x - w, y0, w * 2, h);
+      ctx.fillStyle = rgbStyle('225,185,255');
+      ctx.globalAlpha = 0.4 * env;
+      ctx.fillRect(x - w * 0.5, y0, w, h);
+      ctx.fillStyle = rgbStyle('255,255,255');
+      ctx.globalAlpha = 0.7 * env;
+      ctx.fillRect(x - w * 0.17, y0, w * 0.34, h);
+    }
   }
 
   clear() {
     this.wobbles.clear();
     this.puffs = [];
     this.rings = [];
+    this.beams = [];
     this.shakeT = 0;
   }
 }
@@ -322,7 +434,7 @@ function rgbStyle(color: string) {
   return s;
 }
 
-function hexToRgb(hex: string) {
+export function hexToRgb(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
 }

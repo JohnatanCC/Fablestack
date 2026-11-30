@@ -10,7 +10,7 @@ import { AIController } from './ai/aiController';
 import { cameraTarget, type Cam } from './camera';
 import { Controls } from './input';
 import { isRace, render, View } from './render';
-import { Effects } from './effects';
+import { Effects, hexToRgb } from './effects';
 import { Music, nearGem } from './music';
 import { CAST_TIME, KnightState, swordTip } from './knight';
 import { ARCANE_COLOR, ELEMENT_COLOR, ELEMENT_NAME, Element } from './spells';
@@ -326,6 +326,14 @@ function updateSfx(pulses: { moved: boolean; rotated: boolean; softDrop: boolean
   for (const ev of match.events) {
     if (ev.type === 'victory') {
       stopSfx();
+      const w = match.players[ev.winner];
+      if (w) {
+        fx.victory(
+          params.gemHeight + 3.4,
+          { x: match.islandX(w.index), top: w.board.towerTop },
+          match.players.filter((pl) => pl !== w).map((pl) => ({ x: match.islandX(pl.index), top: pl.board.towerTop })),
+        );
+      }
       playSfx(match.players[ev.winner]?.human ? 'victory' : 'defeat', { priority: 3 });
     }
   }
@@ -418,6 +426,15 @@ function frame(now: number) {
     pl.board.spells.origin = { x: tip.x - match.islandX(i), y: tip.y };
 
     const ox = match.islandX(i);
+    if (dtv > 0 && match.state === 'playing') {
+      if (kn.castT > 0) fx.trail(tip.x, tip.y, hexToRgb(kn.castColor), dtv);
+      const act = pl.board.active;
+      if (act?.enchant) {
+        const bp = act.body.getPosition();
+        fx.sparkle(bp.x + ox, bp.y, hexToRgb(ELEMENT_COLOR[act.enchant]), dtv);
+      }
+      if (isRace(match) && pl.channel > 0) fx.channel(ox, pl.board.towerTop + 1.2, params.gemHeight + 3.4, pl.channel / CHANNEL_TIME, dtv);
+    }
     // sons: o humano no centro, as IAs pela posição fixa da ilha (e mais baixas)
     const who = { human: pl.human, solo, pan: pl.human ? 0 : panForIsland(i, nPlayers) };
     const gain = pl.human ? 1 : AI_GAIN; // volume das IAs (só na visão global: na solo cuesFor já as cala)
