@@ -196,3 +196,14 @@ Rules (pure function; smoothing stays in `main.ts`):
 - [ ] **Step 2:** `npx tsc --noEmit` clean; `npm test` PASS.
 - [ ] **Step 3: Verify in the browser:** heads move up the bar as towers grow; `V` switches between global and solo camera; with `gemHeight` lowered to ~10 a stress tower (⚙ "Torre de teste") reaches the line, pieces stop, the ring fills and the end screen shows "Vitória!" while the fox's tower collapses; "Jogar de novo" restarts; Treino mode hides bar/Gem and plays like before; IAs 2 and 3 show 3 and 4 islands with the camera fitting them; a phone-sized viewport (`resize_window` mobile, landscape) starts in solo view. Console clean.
 - [ ] **Step 4:** Commit `feat: race bar, solo view, end screen and race settings`.
+
+---
+
+## Execution notes (after Plan A)
+
+Deferred to Plan B / later (from the final review):
+- Victory beam ("raio da Gema") on the winning tower — `victory` MatchEvent is emitted but not yet consumed.
+- `shatter()` can leave some rubble on the island (uniform vx); bias |vx| away from 0 if the collapse looks weak.
+- 3 AIs at 4:3 viewports: the 44 zoom cap cuts the outer islands (spec stage 7).
+- AI lightning flash still whitens the screen in solo view; `gemHeight` slider restarts on every drag tick; `#panel-toggle` keeps focus; solo button clickable in training; race bar reads `clientHeight` every frame; camera pans (not snaps) on mode switch; params storage key bump reset saved tuning.
+- Plan B readiness: give controllers read-only match context (`poll(dt, board, ctx)`), `makeAI(index, difficulty)`, make the spell origin headless-safe for simulation worlds, measure per-frame physics cost with 4 boards before adding the AI budget.
