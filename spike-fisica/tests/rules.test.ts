@@ -47,3 +47,17 @@ describe('regras: estabilidade e altura com feitiços', () => {
     expect(b.towerTop).toBeGreaterThan(0.9); // o topo da peça flutuante (~1) conta
   });
 });
+
+describe('feedback: peça solta', () => {
+  it('lastReleased é a peça solta, não um bloco de água', () => {
+    const b = new Board({ ...DEFAULTS });
+    b.spawnPaused = true;
+    drop(b, 'O', 0);
+    const seq = b.releaseSeq;
+    drop(b, 'I', 0.5, 1, 'water');
+    expect(b.releaseSeq).toBe(seq + 1);
+    const rel = b.lastReleased!;
+    expect((rel.getUserData() as { def: { name: string } }).def.name).toBe('I');
+    expect(b.placed.has(rel)).toBe(false); // destruída: nenhum "Perfeito!" agendado
+  });
+});

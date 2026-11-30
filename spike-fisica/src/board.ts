@@ -108,6 +108,9 @@ export class Board {
   next: PieceDef;
   spawnTimer = 0.2;
   placedCount = 0;
+  /** última peça solta pelo jogador (antes do feitiço; a Água a destrói) */
+  lastReleased: Body | null = null;
+  releaseSeq = 0;
   lost = 0;
   towerTop = 0; // altura do topo da torre (blocos acima da ilha)
   bestHeight = 0;
@@ -469,6 +472,8 @@ export class Board {
     (a.body.getUserData() as PieceData).state = 'placed';
     this.addPlaced(a.body);
     this.placedCount++;
+    this.lastReleased = a.body;
+    this.releaseSeq++;
     this.spells.onRelease(a.body, a.enchant);
     this.active = null;
     this.spawnTimer = SPAWN_DELAY;

@@ -117,7 +117,7 @@ function trackFeedback() {
   if (board.placedCount < seenPlaced) seenPlaced = board.placedCount;
   if (board.placedCount > seenPlaced) {
     seenPlaced = board.placedCount;
-    const b = board.placedOrder[board.placedOrder.length - 1];
+    const b = board.lastReleased; // não o último de placedOrder: a Água o troca por blocos
     if (b && board.placed.has(b)) pendingPerfect.push({ body: b, at: view.time });
   }
   for (let i = pendingPerfect.length - 1; i >= 0; i--) {
