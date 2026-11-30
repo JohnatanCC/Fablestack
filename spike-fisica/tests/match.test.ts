@@ -68,12 +68,15 @@ describe('Match', () => {
     b.spells.grant({ element: 'water', arcane: false });
     b.castMagic();
     expect(b.spells.bubbleTime).toBeGreaterThan(0);
-    const x0 = b.active?.body.getPosition().x;
+    expect(b.active).not.toBeNull();
+    b.active!.body.setTransform({ x: 3, y: b.active!.body.getPosition().y }, 0);
+    b.active!.targetX = 3;
     a.curses.grant({ element: 'earth', arcane: false });
     a.castMagic();
     expect(b.curses.quakeTime).toBe(0);
     expect(b.spells.bubbleTime).toBe(0);
-    expect(b.active?.body.getPosition().x).toBe(x0);
+    expect(b.active!.body.getPosition().x).toBeCloseTo(3, 1);
+    expect(b.active!.body.getPosition().y).toBeLessThan(b.spawnHeight());
   });
 
   it('training curse hits own tower', () => {

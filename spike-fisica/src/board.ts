@@ -245,6 +245,7 @@ export class Board {
     this.bag = new Bag();
     this.next = this.bag.next();
     this.spawnTimer = 0.2;
+    this.spawnPaused = false;
     this.placedCount = 0;
     this.lost = 0;
     this.towerTop = 0;

@@ -115,6 +115,7 @@ function setParam(key: ParamKey, value: number) {
     if (key === 'islandWidth') pl.board.buildIsland();
     pl.board.applyParams();
   }
+  if (key === 'gemHeight' && match.mode === 'race') restartMatch();
 }
 
 function toggleBtn(id: string, on: boolean, label?: string) {
@@ -124,6 +125,8 @@ function toggleBtn(id: string, on: boolean, label?: string) {
 }
 
 buildPanel();
+document.querySelectorAll<HTMLElement>('#panel button').forEach((btn) =>
+  btn.addEventListener('click', (e) => (e.currentTarget as HTMLElement).blur()));
 $('panel-toggle').onclick = () => $('panel').classList.toggle('hidden');
 $('b-reset').onclick = () => restartMatch();
 const raceBar = new RaceBar($('racebar'));
@@ -147,7 +150,7 @@ $('b-ais').onclick = () => {
 };
 const toggleSolo = () => { view.solo = !view.solo; syncRaceButtons(); };
 $('b-solo').onclick = toggleSolo;
-addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) toggleSolo(); });
+addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSolo(); });
 syncRaceButtons();
 
 // fim de partida
@@ -270,7 +273,7 @@ function frame(now: number) {
         kn.castT = CAST_TIME;
         kn.castColor = CURSE_COLOR;
       }
-      fx.handle(ev, ox);
+      fx.handle(ev, ox, pl.human ? 1 : view.solo ? 0 : 0.3);
     }
     pl.board.events.length = 0;
   }
