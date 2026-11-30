@@ -7,9 +7,9 @@ Itens combinados com o jogador e ainda não implementados. Ordem = prioridade su
 
 ## Próximos
 
-### Regras de jogo a corrigir (achadas durante a IA)
-- Torre com blocos de água às vezes nunca fica "parada" (≈0,08 contra o limite 0,06), então quem chega na Gema assim não consegue canalizar.
-- Peças empilhadas em cima de uma peça flutuante (feitiço de Ar) não contam na altura da torre.
+### Regras de jogo a corrigir
+- ~~Torre com blocos de água nunca ficava "parada"~~ — corrigido (era uma peça "fantasma" que sobrava na lista depois do feitiço de Água).
+- ~~Torre com peça flutuante nunca ficava parada / peças sobre ela não contavam~~ — corrigido (balanço agora só visual; flutuante conta como chão).
 - A IA não constrói além da borda da ilha (filtro de segurança) — por isso não aproveita a ilha flutuante da Terra arcana.
 
 ### Efeitos sonoros estilo retrô (16-bit, combinando com a trilha)
