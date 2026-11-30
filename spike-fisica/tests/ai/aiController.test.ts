@@ -337,3 +337,31 @@ describe('AI scheduling and determinism', () => {
     expect(b).toEqual(a);
   }, 60_000);
 });
+
+describe('AI without a simulated plan yet', () => {
+  it('steers toward the best geometric probe, never soft-dropping, until the simulation finishes', () => {
+    withSeed(9, () => {
+      const b = new Board({ ...DEFAULTS, gemHeight: 60 });
+      const ai = new AIController('hard', mulberry32(2), { budget: 'steps' });
+      const think: MatchView = { opponents: [], gemHeight: 60, timeToSwap: 30 };
+      const wait: MatchView = { ...think, mayThink: false };
+      let f = 0;
+      while (!b.active && f++ < 60) b.step(DT, EMPTY_INPUT);
+      b.step(DT, ai.poll(DT, b, think)); // start() + um pouco de simulação
+      expect(ai.planner.starts).toBe(1);
+      expect(ai.planner.done).toBe(false);
+      const probe = ai.planner.bestProbe!;
+      const x0 = b.active!.targetX;
+      const def = (b.active!.body.getUserData() as PieceData).def;
+      for (let i = 0; i < 90; i++) {
+        const out = ai.poll(DT, b, wait);
+        expect(out.softDrop).toBe(false);
+        b.step(DT, out);
+      }
+      expect(ai.plan).toBeNull();
+      expect(b.active!.targetRot % 4).toBe(((probe.rot % 4) + 4) % 4);
+      expect(b.active!.targetX).toBeCloseTo(b.gridX(def, probe.rot, probe.x), 6);
+      expect(Math.abs(b.active!.targetX - x0) > 1e-6 || probe.rot !== 0).toBe(true); // precisou se mexer
+    });
+  });
+});

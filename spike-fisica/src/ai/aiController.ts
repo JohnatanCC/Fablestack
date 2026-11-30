@@ -70,6 +70,8 @@ export class AIController implements Controller {
   private readonly stepBudget: boolean;
   /** um replanejamento foi pedido e o start() espera a vez desta IA pensar */
   private pending = false;
+  /** a peça para a qual o planejador tem candidatos (o start() mais recente) */
+  private probeBody: Body | null = null;
   private enchant: Element | null = null;
   private soap = false;
 
@@ -131,7 +133,12 @@ export class AIController implements Controller {
 
     this.sincePick += dt;
     const target = this.sincePick >= this.profile.reaction ? this.chosen : this.previous;
-    if (target) this.steer(board, def, target.c, input);
+    // sem plano simulado ainda (peça nova): segue o melhor candidato pela sondagem geométrica
+    // barata do start(), para a peça não cair sem rumo no x de nascimento enquanto simula
+    const probe = this.probeBody === this.body && !this.chosen ? this.planner.bestProbe : null;
+    const c = target?.c ?? probe;
+    // (só pela sondagem nunca acelera a queda: dá tempo de a simulação terminar)
+    if (c) this.steer(board, def, c, input, c === target?.c);
     return input;
   }
 
@@ -147,6 +154,7 @@ export class AIController implements Controller {
       this.pending = false;
       const a = board.active!;
       this.planner.start(board, def, { enchant: a.enchant, soap: a.soap }, this.profile.candidates, ctx.gemHeight);
+      this.probeBody = a.body;
       steps -= START_COST_STEPS;
       if (this.planner.done) {
         this.pick(y);
@@ -192,7 +200,7 @@ export class AIController implements Controller {
   }
 
   /** gira pelo caminho mais curto, depois anda até o x do plano; acelera a queda quando alinhada */
-  private steer(board: Board, def: PieceDef, c: Candidate, input: Input) {
+  private steer(board: Board, def: PieceDef, c: Candidate, input: Input, mayDrop: boolean) {
     const a = board.active!;
     const rotDiff = (((c.rot - a.targetRot) % 4) + 4) % 4;
     const planX = board.gridX(def, c.rot, c.x);
@@ -208,7 +216,7 @@ export class AIController implements Controller {
         else input.moveLeft = true;
         this.cooldown = PULSE_FRAMES;
       }
-    } else if (this.profile.softDrop) {
+    } else if (this.profile.softDrop && mayDrop) {
       const pos = a.body.getPosition();
       let ang = (a.body.getAngle() - a.targetRot * QUARTER) % (2 * Math.PI);
       if (ang > Math.PI) ang -= 2 * Math.PI;

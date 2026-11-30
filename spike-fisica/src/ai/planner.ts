@@ -100,6 +100,11 @@ export class Planner {
     return [...this.results].sort((a, b) => b.s - a.s);
   }
 
+  /** o candidato de melhor sondagem geométrica do plano atual (sem simulação), ou null */
+  get bestProbe(): Candidate | null {
+    return this.queue[0] ?? null;
+  }
+
   get done(): boolean {
     return this.next >= this.queue.length;
   }
