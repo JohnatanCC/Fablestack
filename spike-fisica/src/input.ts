@@ -1,10 +1,10 @@
-import type { Input } from './game';
+import type { Input } from './board';
 
 // Atraso inicial e repetição ao segurar esquerda/direita (como no original).
 const DAS_INITIAL = 0.17;
 const DAS_REPEAT = 0.06;
 
-type Btn = 'left' | 'right' | 'rotCW' | 'rotCCW' | 'down' | 'pushL' | 'pushR' | 'cast' | 'curse';
+type Btn = 'left' | 'right' | 'rotCW' | 'rotCCW' | 'down' | 'pushL' | 'pushR' | 'cast';
 
 const KEYMAP: Record<string, Btn> = {
   ArrowLeft: 'left', KeyA: 'left',
@@ -77,7 +77,6 @@ export class Controls {
       pushLeft: this.pressed.has('pushL'),
       pushRight: this.pressed.has('pushR'),
       cast: this.pressed.has('cast'),
-      curse: this.pressed.has('curse'),
     };
     this.pressed.clear();
     return input;

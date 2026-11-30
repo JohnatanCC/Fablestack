@@ -20,6 +20,11 @@
 
   <button id="panel-toggle" title="Ajustes">⚙</button>
   <aside id="panel" class="hidden">
+    <div class="buttons race-buttons">
+      <button id="b-mode">Modo: Corrida</button>
+      <button id="b-ais">IAs: 1</button>
+      <button id="b-solo">Visão solo</button>
+    </div>
     <div id="sliders"></div>
     <div class="buttons">
       <button id="b-reset">Reiniciar</button>
@@ -41,7 +46,7 @@
       <button data-spell="water:arcano" class="arc">Água arcana</button>
       <button data-spell="fire:arcano" class="arc">Fogo arcano</button>
     </div>
-    <h4>Maldições de teste (caem na sua torre)</h4>
+    <h4>Maldições de teste (J lança na torre adversária)</h4>
     <div class="buttons curses">
       <button data-curse="air">Raio</button>
       <button data-curse="earth">Terremoto</button>
@@ -70,6 +75,12 @@
 
   <div id="spell-badge" class="charging"><i id="spell-icon" class="ic"></i></div>
   <div id="curse-badge" class="curse charging"><i id="curse-icon" class="ic"></i></div>
+
+  <div id="racebar" class="hidden"><div class="gem"></div><div class="track"></div></div>
+
+  <div id="end-screen" class="hidden">
+    <div class="box"><h2 id="end-title"></h2><p id="end-sub"></p><button id="end-again">Jogar de novo</button></div>
+  </div>
 
   <div id="rotate-hint">Gire o celular para a horizontal</div>
   <script type="module" src="/src/main.ts"></script>

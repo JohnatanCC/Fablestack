@@ -1,5 +1,7 @@
-// Cavaleiro provisório: gatinho de armadura numa nuvem roxa, desenhado em código.
+// Cavaleiro provisório: bichinho (gato, raposa, coelho ou urso) de armadura numa nuvem roxa, desenhado em código.
 // Será trocado pela arte do PixelLab; aqui só serve para sentir o jogo.
+
+import type { Animal } from './match';
 
 export interface KnightState {
   x: number; // mundo (centro da nuvem)
@@ -8,6 +10,7 @@ export interface KnightState {
   castT: number; // >0 durante a animação de lançar (s)
   castColor: string;
   facing: 1 | -1; // 1 = olhando para a direita
+  animal: Animal;
 }
 
 export const CAST_TIME = 0.7;
@@ -97,61 +100,8 @@ export function drawKnight(
   ctx.fillStyle = 'rgba(255,255,255,0.35)';
   for (const [x, y, r] of puffs) circle(ctx, (x - 0.1) * u, (-y - 0.15) * u, r * u * 0.35);
 
-  // cabeça de gatinho
-  const hy = -1.85 * u;
-  ctx.fillStyle = '#f2a24e';
-  ctx.strokeStyle = outline;
-  // orelhas
-  for (const s of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(s * 0.18 * u, hy - 0.38 * u);
-    ctx.lineTo(s * 0.42 * u, hy - 0.72 * u);
-    ctx.lineTo(s * 0.48 * u, hy - 0.2 * u);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#f5b8c4';
-    ctx.beginPath();
-    ctx.moveTo(s * 0.26 * u, hy - 0.4 * u);
-    ctx.lineTo(s * 0.41 * u, hy - 0.6 * u);
-    ctx.lineTo(s * 0.43 * u, hy - 0.3 * u);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#f2a24e';
-  }
-  ctx.beginPath();
-  ctx.ellipse(0, hy, 0.5 * u, 0.44 * u, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  // elmo (faixa de metal na testa) com pluma
-  ctx.fillStyle = '#cfd7e3';
-  ctx.beginPath();
-  ctx.ellipse(0, hy - 0.12 * u, 0.5 * u, 0.33 * u, 0, Math.PI, Math.PI * 2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#c2413b';
-  ctx.beginPath();
-  ctx.ellipse(-0.05 * u, hy - 0.5 * u, 0.1 * u, 0.22 * u, -0.4, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  // rosto
-  ctx.fillStyle = outline;
-  circle(ctx, 0.07 * u, hy + 0.05 * u, 0.07 * u);
-  circle(ctx, 0.3 * u, hy + 0.05 * u, 0.07 * u);
-  ctx.fillStyle = '#fff';
-  circle(ctx, 0.09 * u, hy + 0.03 * u, 0.025 * u);
-  circle(ctx, 0.32 * u, hy + 0.03 * u, 0.025 * u);
-  ctx.fillStyle = '#e06b7a';
-  circle(ctx, 0.19 * u, hy + 0.15 * u, 0.04 * u);
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = lw * 0.6;
-  for (const dy of [0.16, 0.22]) {
-    ctx.beginPath();
-    ctx.moveTo(0.45 * u, hy + dy * u);
-    ctx.lineTo(0.62 * u, hy + (dy - 0.03) * u);
-    ctx.stroke();
-  }
+  // cabeça do bicho com elmo
+  drawHead(ctx, k.animal, 0, -1.85 * u, 0.5 * u);
 
   // braço + espada
   const a = swordAngle(k);
@@ -191,7 +141,7 @@ export function drawKnight(
   ctx.fillStyle = 'rgba(255,255,255,0.7)';
   circle(ctx, -0.18 * u, -0.03 * u, 0.03 * u);
   // patinha segurando
-  ctx.fillStyle = '#f2a24e';
+  ctx.fillStyle = furColor(k.animal);
   circle(ctx, 0.0, 0, 0.12 * u);
   ctx.stroke();
   ctx.restore();
@@ -218,4 +168,148 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 export function withAlpha(hex: string, a: number) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a.toFixed(3)})`;
+}
+
+interface AnimalLook {
+  fur: string;
+  inner: string; // dentro da orelha
+  muzzle?: string; // focinho claro
+  nose: string;
+  ears: 'pointed' | 'fox' | 'long' | 'round';
+  whiskers: boolean;
+}
+
+const LOOKS: Record<Animal, AnimalLook> = {
+  cat: { fur: '#f2a24e', inner: '#f5b8c4', nose: '#e06b7a', ears: 'pointed', whiskers: true },
+  fox: { fur: '#e2582a', inner: '#fff1e6', muzzle: '#fff8f0', nose: '#2a1d3a', ears: 'fox', whiskers: false },
+  rabbit: { fur: '#f6f2ee', inner: '#f5b8c4', nose: '#e06b7a', ears: 'long', whiskers: true },
+  bear: { fur: '#8a5a34', inner: '#c9946a', muzzle: '#d9b48a', nose: '#2a1d3a', ears: 'round', whiskers: false },
+};
+
+/** cor do pelo (para a patinha que segura a espada) */
+export function furColor(animal: Animal) {
+  return LOOKS[animal].fur;
+}
+
+/**
+ * Cabeça do bicho com elmo, olhando para a direita. (cx, cy) = centro da cabeça em pixels,
+ * r = meia largura da cabeça em pixels. Usada pelo cavaleiro e pela barra lateral.
+ */
+export function drawHead(ctx: CanvasRenderingContext2D, animal: Animal, cx: number, cy: number, r: number) {
+  const look = LOOKS[animal];
+  const u = r * 2; // 1 bloco no desenho do cavaleiro
+  const lw = Math.max(1, u * 0.06);
+  const outline = '#2a1d3a';
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = lw;
+  const hy = 0;
+  ctx.fillStyle = look.fur;
+  ctx.strokeStyle = outline;
+  // orelhas
+  for (const s of [-1, 1]) {
+    if (look.ears === 'pointed') {
+      ctx.beginPath();
+      ctx.moveTo(s * 0.18 * u, hy - 0.38 * u);
+      ctx.lineTo(s * 0.42 * u, hy - 0.72 * u);
+      ctx.lineTo(s * 0.48 * u, hy - 0.2 * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = look.inner;
+      ctx.beginPath();
+      ctx.moveTo(s * 0.26 * u, hy - 0.4 * u);
+      ctx.lineTo(s * 0.41 * u, hy - 0.6 * u);
+      ctx.lineTo(s * 0.43 * u, hy - 0.3 * u);
+      ctx.closePath();
+      ctx.fill();
+    } else if (look.ears === 'fox') {
+      // orelhas mais altas e finas, ponta escura
+      ctx.beginPath();
+      ctx.moveTo(s * 0.14 * u, hy - 0.36 * u);
+      ctx.lineTo(s * 0.4 * u, hy - 0.92 * u);
+      ctx.lineTo(s * 0.5 * u, hy - 0.18 * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = look.inner;
+      ctx.beginPath();
+      ctx.moveTo(s * 0.24 * u, hy - 0.38 * u);
+      ctx.lineTo(s * 0.39 * u, hy - 0.74 * u);
+      ctx.lineTo(s * 0.44 * u, hy - 0.28 * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = outline;
+      ctx.beginPath();
+      ctx.moveTo(s * 0.33 * u, hy - 0.75 * u);
+      ctx.lineTo(s * 0.4 * u, hy - 0.92 * u);
+      ctx.lineTo(s * 0.44 * u, hy - 0.72 * u);
+      ctx.closePath();
+      ctx.fill();
+    } else if (look.ears === 'long') {
+      // orelhas compridas de coelho, levemente abertas
+      ctx.beginPath();
+      ctx.ellipse(s * 0.2 * u, hy - 0.85 * u, 0.13 * u, 0.5 * u, s * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = look.inner;
+      ctx.beginPath();
+      ctx.ellipse(s * 0.2 * u, hy - 0.85 * u, 0.06 * u, 0.36 * u, s * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // orelhas redondas de urso
+      ctx.beginPath();
+      ctx.arc(s * 0.36 * u, hy - 0.34 * u, 0.17 * u, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = look.inner;
+      circle(ctx, s * 0.36 * u, hy - 0.34 * u, 0.09 * u);
+    }
+    ctx.fillStyle = look.fur;
+  }
+  ctx.beginPath();
+  ctx.ellipse(0, hy, 0.5 * u, 0.44 * u, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // focinho claro (raposa e urso)
+  if (look.muzzle) {
+    ctx.fillStyle = look.muzzle;
+    ctx.beginPath();
+    ctx.ellipse(0.24 * u, hy + 0.2 * u, 0.24 * u, 0.17 * u, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // elmo (faixa de metal na testa) com pluma
+  ctx.fillStyle = '#cfd7e3';
+  ctx.beginPath();
+  ctx.ellipse(0, hy - 0.12 * u, 0.5 * u, 0.33 * u, 0, Math.PI, Math.PI * 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#c2413b';
+  ctx.beginPath();
+  ctx.ellipse(-0.05 * u, hy - 0.5 * u, 0.1 * u, 0.22 * u, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // rosto
+  ctx.fillStyle = outline;
+  circle(ctx, 0.07 * u, hy + 0.05 * u, 0.07 * u);
+  circle(ctx, 0.3 * u, hy + 0.05 * u, 0.07 * u);
+  ctx.fillStyle = '#fff';
+  circle(ctx, 0.09 * u, hy + 0.03 * u, 0.025 * u);
+  circle(ctx, 0.32 * u, hy + 0.03 * u, 0.025 * u);
+  ctx.fillStyle = look.nose;
+  circle(ctx, 0.19 * u, hy + 0.15 * u, 0.04 * u);
+  if (look.whiskers) {
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = lw * 0.6;
+    for (const dy of [0.16, 0.22]) {
+      ctx.beginPath();
+      ctx.moveTo(0.45 * u, hy + dy * u);
+      ctx.lineTo(0.62 * u, hy + (dy - 0.03) * u);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }

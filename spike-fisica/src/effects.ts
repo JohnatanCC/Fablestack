@@ -1,5 +1,5 @@
 import type { Body } from 'planck';
-import type { GameEvent } from './game';
+import type { GameEvent } from './board';
 import type { Params } from './config';
 import { ARCANE_COLOR, ELEMENT_COLOR } from './spells';
 
@@ -39,46 +39,50 @@ export class Effects {
 
   constructor(private p: Params) {}
 
-  handle(ev: GameEvent) {
+  /** offsetX: posição da ilha do tabuleiro que gerou o evento (as posições do evento são locais) */
+  handle(ev: GameEvent, offsetX: number, shakeWeight = 1) {
     const p = this.p;
+    const sw = shakeWeight;
     switch (ev.type) {
       case 'land':
       case 'hit':
-        return this.handleImpact(ev);
+        return this.handleImpact(ev, offsetX, sw);
       case 'explode':
-        this.shake(0.15 * p.shakeAmount);
-        this.burst(ev.x, ev.y, 18, '255,140,40', 4, 0.35, -2, false);
-        this.burst(ev.x, ev.y, 10, '255,220,120', 3, 0.25, -1, false);
-        this.burst(ev.x, ev.y, 8, '90,80,90', 1.5, 0.35, -1.5, true);
+        this.shake(0.15 * p.shakeAmount * sw);
+        this.burst(ev.x + offsetX, ev.y, 18, '255,140,40', 4, 0.35, -2, false);
+        this.burst(ev.x + offsetX, ev.y, 10, '255,220,120', 3, 0.25, -1, false);
+        this.burst(ev.x + offsetX, ev.y, 8, '90,80,90', 1.5, 0.35, -1.5, true);
         return;
       case 'bubblePop':
-        this.shake(0.06 * p.shakeAmount);
-        this.burst(ev.x, ev.y, 24, '120,190,255', 5, 0.2, 6, false);
+        this.shake(0.06 * p.shakeAmount * sw);
+        this.burst(ev.x + offsetX, ev.y, 24, '120,190,255', 5, 0.2, 6, false);
         return;
       case 'liquefy':
-        for (const pt of ev.points) this.burst(pt.x, pt.y, 5, '110,190,255', 2.5, 0.18, 6, false);
+        for (const pt of ev.points) this.burst(pt.x + offsetX, pt.y, 5, '110,190,255', 2.5, 0.18, 6, false);
         return;
       case 'curseCast':
-        if (!ev.blocked && ev.target) this.burst(ev.target.x, ev.target.y, 10, '214,48,74', 2.5, 0.16, -1, false);
+        if (!ev.blocked && ev.target) this.burst(ev.target.x + offsetX, ev.target.y, 10, '214,48,74', 2.5, 0.16, -1, false);
+        return;
+      case 'curseSent':
         return;
       case 'lightning':
         this.flash = 1;
-        this.shake(0.2 * p.shakeAmount);
-        this.burst(ev.x, ev.y, 20, '255,250,200', 6, 0.15, 4, false);
-        this.burst(ev.x, ev.y, 8, '60,55,60', 1.5, 0.3, -1.5, true);
+        this.shake(0.2 * p.shakeAmount * sw);
+        this.burst(ev.x + offsetX, ev.y, 20, '255,250,200', 6, 0.15, 4, false);
+        this.burst(ev.x + offsetX, ev.y, 8, '60,55,60', 1.5, 0.3, -1.5, true);
         return;
       case 'meteorHit':
-        this.shake(0.16 * p.shakeAmount);
-        this.burst(ev.x, ev.y, 16, '255,120,30', 4.5, 0.22, 5, false);
-        this.burst(ev.x, ev.y, 10, '70,60,60', 1.5, 0.35, -1.2, true);
+        this.shake(0.16 * p.shakeAmount * sw);
+        this.burst(ev.x + offsetX, ev.y, 16, '255,120,30', 4.5, 0.22, 5, false);
+        this.burst(ev.x + offsetX, ev.y, 10, '70,60,60', 1.5, 0.35, -1.2, true);
         return;
       case 'crumble':
-        this.burst(ev.x, ev.y, 26, '70,65,65', 2.2, 0.18, 2.5, false);
-        this.burst(ev.x, ev.y, 10, '150,145,140', 1.2, 0.3, -0.8, true);
+        this.burst(ev.x + offsetX, ev.y, 26, '70,65,65', 2.2, 0.18, 2.5, false);
+        this.burst(ev.x + offsetX, ev.y, 10, '150,145,140', 1.2, 0.3, -0.8, true);
         return;
       case 'cast': {
         const c = hexToRgb(ev.spell.arcane ? ARCANE_COLOR : ELEMENT_COLOR[ev.spell.element]);
-        if (ev.target) this.burst(ev.target.x, ev.target.y, ev.spell.arcane ? 22 : 12, c, 3, 0.18, -1, false);
+        if (ev.target) this.burst(ev.target.x + offsetX, ev.target.y, ev.spell.arcane ? 22 : 12, c, 3, 0.18, -1, false);
         return;
       }
       default:
@@ -98,17 +102,18 @@ export class Effects {
     }
   }
 
-  private handleImpact(ev: Extract<GameEvent, { type: 'land' | 'hit' }>) {
+  private handleImpact(ev: Extract<GameEvent, { type: 'land' | 'hit' }>, offsetX: number, sw: number) {
+    const points = offsetX ? ev.points.map((pt) => ({ x: pt.x + offsetX, y: pt.y })) : ev.points;
     const p = this.p;
     const s = ev.strength;
     if (ev.type === 'land') {
-      this.shake(0.05 * s * p.shakeAmount);
+      this.shake(0.05 * s * p.shakeAmount * sw);
       for (const b of ev.bodies) this.wobble(b, 0.035 * s * p.wobbleAmount, 0.25);
-      this.dust(ev.points, Math.round((3 + 4 * s) * p.dustAmount), 0.8 + s);
+      this.dust(points, Math.round((3 + 4 * s) * p.dustAmount), 0.8 + s);
     } else {
-      this.shake(0.12 * s * p.shakeAmount);
+      this.shake(0.12 * s * p.shakeAmount * sw);
       for (const b of ev.bodies) this.wobble(b, 0.08 * s * p.wobbleAmount, 0.35);
-      this.dust(ev.points, Math.round((4 + 4 * s) * p.dustAmount), 1.2 + s);
+      this.dust(points, Math.round((4 + 4 * s) * p.dustAmount), 1.2 + s);
     }
   }
 
