@@ -98,7 +98,12 @@ export class Board {
   island!: Body;
   active: Active | null = null;
   placed = new Set<Body>();
-  bag = new Bag();
+  /**
+   * fonte de sorteio deste tabuleiro (saco de peças, magias, maldições, estilhaço). As cópias
+   * da IA recebem a sua própria, para nunca consumir o sorteio do jogo real.
+   */
+  readonly rng: () => number;
+  bag: Bag;
   next: PieceDef;
   spawnTimer = 0.2;
   placedCount = 0;
@@ -120,7 +125,9 @@ export class Board {
   /** peças na ordem em que foram colocadas (para o feitiço de fogo) */
   placedOrder: Body[] = [];
 
-  constructor(public p: Params) {
+  constructor(public p: Params, opts: { rng?: () => number } = {}) {
+    this.rng = opts.rng ?? Math.random;
+    this.bag = new Bag(this.rng);
     this.world = new World({ gravity: { x: 0, y: -p.gravity } });
     this.next = this.bag.next();
     this.buildIsland();
@@ -242,7 +249,7 @@ export class Board {
     this.status.clear();
     this.spells?.reset();
     this.curses?.reset();
-    this.bag = new Bag();
+    this.bag = new Bag(this.rng);
     this.next = this.bag.next();
     this.spawnTimer = 0.2;
     this.spawnPaused = false;
@@ -350,7 +357,7 @@ export class Board {
     for (const b of this.placed) {
       if (!b.isDynamic()) b.setDynamic();
       b.setAwake(true);
-      b.setLinearVelocity({ x: (Math.random() * 2 - 1) * 6, y: 4 + Math.random() * 6 });
+      b.setLinearVelocity({ x: (this.rng() * 2 - 1) * 6, y: 4 + this.rng() * 6 });
     }
     this.events.push({ type: 'explode', x: 0, y: this.towerTop });
   }
@@ -409,12 +416,33 @@ export class Board {
 
   /** peças de largura ímpar ficam no meio-bloco; pares no bloco inteiro */
   private gridOffset(a: Active): number {
-    const def = (a.body.getUserData() as PieceData).def;
-    const xs = def.cells.map((c) => c[0]);
-    const ys = def.cells.map((c) => c[1]);
-    const vertical = Math.abs(a.targetRot) % 2 === 1;
-    const span = vertical ? Math.max(...ys) - Math.min(...ys) + 1 : Math.max(...xs) - Math.min(...xs) + 1;
-    return span % 2 === 0 ? 0 : 0.5;
+    return gridOffsetOf((a.body.getUserData() as PieceData).def, a.targetRot);
+  }
+
+  /** x alinhado à grade de meio bloco que a peça controlada usa nessa rotação */
+  gridX(def: PieceDef, rot: number, x: number): number {
+    const off = gridOffsetOf(def, rot);
+    return Math.round((x - off) / this.p.moveStep) * this.p.moveStep + off;
+  }
+
+  /**
+   * Coloca uma peça controlada (como spawn() faria) numa posição/rotação escolhida, sem mexer
+   * no saco nem na próxima peça. Usado pela simulação da IA.
+   */
+  placeTestPiece(def: PieceDef, x: number, rot: number, y: number,
+    opts: { enchant?: Element | null; soap?: boolean } = {}): void {
+    if (this.active) this.world.destroyBody(this.active.body);
+    const parity = Math.abs(rot) % 2;
+    const body = this.createPieceBody(def, x, y, rot * (Math.PI / 2));
+    if (parity) this.buildFixtures(body, def, parity, this.p.density);
+    body.setGravityScale(0);
+    // controlada = leve, igual ao spawn()
+    this.setBodyDensity(body, this.p.density * this.p.impactForce);
+    body.setUserData({ kind: 'piece', def, state: 'active' } satisfies PieceData);
+    this.active = {
+      body, targetX: x, targetRot: rot, touched: false, sideTime: 0, shoveTime: 0, cmdSpeed: 0, hit: null,
+      fixtureParity: parity, enchant: opts.enchant ?? null, soap: !!opts.soap,
+    };
   }
 
   private release() {
@@ -662,6 +690,15 @@ export class Board {
       }
     }
   }
+}
+
+/** meio bloco para spans ímpares (na rotação dada), zero para pares */
+function gridOffsetOf(def: PieceDef, rot: number): number {
+  const xs = def.cells.map((c) => c[0]);
+  const ys = def.cells.map((c) => c[1]);
+  const vertical = Math.abs(rot) % 2 === 1;
+  const span = vertical ? Math.max(...ys) - Math.min(...ys) + 1 : Math.max(...xs) - Math.min(...xs) + 1;
+  return span % 2 === 0 ? 0 : 0.5;
 }
 
 function clamp(v: number, lo: number, hi: number) {

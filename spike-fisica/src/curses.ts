@@ -84,8 +84,8 @@ export class Curses {
 
   grant(curse?: Curse) {
     if (!curse) {
-      const element = ELEMENTS[Math.floor(Math.random() * ELEMENTS.length)];
-      curse = { element, arcane: Math.random() < this.g.p.arcaneChance };
+      const element = ELEMENTS[Math.floor(this.g.rng() * ELEMENTS.length)];
+      curse = { element, arcane: this.g.rng() < this.g.p.arcaneChance };
     }
     this.slot = curse;
     this.charge = 0;
@@ -143,7 +143,7 @@ export class Curses {
         case 'fire': {
           const pool = this.topPieces(5);
           for (let i = 0; i < 3 && pool.length; i++) {
-            const b = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+            const b = pool.splice(Math.floor(this.g.rng() * pool.length), 1)[0];
             const p = b.getPosition();
             this.launch('meteor', b, i * 0.45, p.x - 9, p.y + 14);
           }
@@ -172,7 +172,7 @@ export class Curses {
 
   private lightning(top: Body) {
     const p = top.getPosition();
-    this.bolt = { x: p.x, yTop: p.y + 16, yBottom: p.y, t: 0.35, seed: Math.random() * 1000 };
+    this.bolt = { x: p.x, yTop: p.y + 16, yBottom: p.y, t: 0.35, seed: this.g.rng() * 1000 };
     this.burnAround(top);
     this.g.events.push({ type: 'lightning', x: p.x, y: p.y });
   }

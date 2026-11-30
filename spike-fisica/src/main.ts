@@ -2,11 +2,13 @@ import './style.css';
 import { DEFAULTS, loadParams, saveParams, SLIDERS, ParamKey } from './config';
 import { Match, type Animal, type MatchConfig } from './match';
 import { RaceBar } from './racebar';
-import { DropAI, HumanController } from './controllers';
+import { HumanController, type Difficulty } from './controllers';
+import { AIController } from './ai/aiController';
 import { cameraTarget, type Cam } from './camera';
 import { Controls } from './input';
 import { isRace, render, View } from './render';
 import { Effects } from './effects';
+import { Music, nearGem } from './music';
 import { CAST_TIME, KnightState, swordTip } from './knight';
 import { ARCANE_COLOR, ELEMENT_COLOR, ELEMENT_NAME, Element } from './spells';
 import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
@@ -14,11 +16,16 @@ import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
 const params = loadParams();
 const controls = new Controls();
 /** modo e nº de IAs vêm dos parâmetros salvos (botões do painel) */
+const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];
+const DIFFICULTY_LABELS = ['Fácil', 'Normal', 'Difícil'];
+const difficultyIndex = () => Math.min(2, Math.max(0, Math.round(params.aiDifficulty)));
 const configFromParams = (): MatchConfig => ({
   mode: params.raceMode ? 'race' : 'training',
   aiCount: Math.min(3, Math.max(1, Math.round(params.aiCount))) as 1 | 2 | 3,
+  difficulty: DIFFICULTIES[difficultyIndex()],
 });
-const match = new Match(params, configFromParams(), new HumanController(controls), () => new DropAI());
+const match = new Match(params, configFromParams(), new HumanController(controls),
+  (_i, d) => new AIController(d));
 const fx = new Effects(params);
 
 /** câmera solo (só a torre do jogador) ou global; o Treino é sempre solo */
@@ -55,8 +62,14 @@ function syncKnights() {
 }
 syncKnights();
 
+// trilha: calma em loop, frenética perto da Gema
+const music = new Music(`${import.meta.env.BASE_URL}audio/corrida.mp3`, `${import.meta.env.BASE_URL}audio/corrida-frenetico.mp3`);
+let musicIntense = false;
+
 function restartMatch(cfg?: MatchConfig) {
   match.restart(cfg);
+  music.restart();
+  musicIntense = false;
   fx.clear();
   view.knights = [];
   syncKnights();
@@ -134,6 +147,8 @@ const syncRaceButtons = () => {
   $('b-mode').textContent = `Modo: ${params.raceMode ? 'Corrida' : 'Treino'}`;
   $('b-ais').textContent = `IAs: ${params.aiCount}`;
   ($('b-ais') as HTMLButtonElement).disabled = !params.raceMode;
+  $('b-diff').textContent = `Dificuldade: ${DIFFICULTY_LABELS[difficultyIndex()]}`;
+  ($('b-diff') as HTMLButtonElement).disabled = !params.raceMode;
   toggleBtn('b-solo', view.solo);
 };
 $('b-mode').onclick = () => {
@@ -148,9 +163,20 @@ $('b-ais').onclick = () => {
   syncRaceButtons();
   restartMatch(configFromParams());
 };
+$('b-diff').onclick = () => {
+  params.aiDifficulty = (difficultyIndex() + 1) % 3;
+  saveParams(params);
+  syncRaceButtons();
+  restartMatch(configFromParams());
+};
 const toggleSolo = () => { view.solo = !view.solo; syncRaceButtons(); };
 $('b-solo').onclick = toggleSolo;
 addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSolo(); });
+const syncMusicButton = () => { $('b-music').textContent = music.muted ? 'Música: desligada' : 'Música: ligada'; };
+const toggleMusic = () => { music.toggleMute(); syncMusicButton(); };
+$('b-music').onclick = toggleMusic;
+addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMusic(); });
+syncMusicButton();
 syncRaceButtons();
 
 // fim de partida
@@ -228,7 +254,9 @@ function frame(now: number) {
     acc += elapsed * params.timeScale;
     let steps = 0;
     while (acc >= DT && steps < 5) {
-      match.step(DT);
+      // só o primeiro passo do quadro dá a vez de pensar: quadros de recuperação (vários passos)
+      // não multiplicam o tempo de IA
+      match.step(DT, { think: steps === 0 });
       acc -= DT;
       steps++;
     }
@@ -278,6 +306,13 @@ function frame(now: number) {
     pl.board.events.length = 0;
   }
   fx.update(paused ? 0 : elapsed * params.timeScale);
+
+  // música: frenética quando alguém está perto da Gema (só na corrida, durante a partida)
+  if (match.mode === 'race' && match.state === 'playing') {
+    musicIntense = nearGem(match.players.map((pl) => pl.board.towerTop), match.players.some((pl) => pl.channel > 0), params.gemHeight, musicIntense);
+  } else musicIntense = false;
+  music.setIntense(musicIntense);
+  music.update(elapsed);
 
   if (pixelMode) {
     render(lowCtx, low.width, low.height, match, view, fx);
@@ -377,4 +412,4 @@ function updateBadge() {
 }
 
 // expõe para depuração no console
-Object.assign(window as unknown as Record<string, unknown>, { match, fx, view });
+Object.assign(window as unknown as Record<string, unknown>, { match, fx, view, music });

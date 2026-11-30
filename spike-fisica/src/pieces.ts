@@ -61,12 +61,13 @@ export const PIECES: PieceDef[] = DEFS.map((p) => ({ ...p, cells: center(p.cells
 export class Bag {
   private queue: PieceDef[] = [];
   private cycle = 0;
+  constructor(private rng: () => number = Math.random) {}
   next(): PieceDef {
     if (this.queue.length === 0) {
       const withSpecials = this.cycle++ % 2 === 1;
       this.queue = PIECES.filter((p) => !p.special || withSpecials);
       for (let i = this.queue.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor(this.rng() * (i + 1));
         [this.queue[i], this.queue[j]] = [this.queue[j], this.queue[i]];
       }
     }

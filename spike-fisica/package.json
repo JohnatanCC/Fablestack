@@ -7,7 +7,8 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bench:ai": "vite-node scripts/bench-ai.ts"
   },
   "dependencies": {
     "planck": "^1.5.1"
@@ -15,6 +16,7 @@
   "devDependencies": {
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
+    "vite-node": "^6.0.0",
     "vitest": "^5.1.2"
   }
 }
