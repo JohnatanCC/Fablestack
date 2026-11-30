@@ -1,6 +1,7 @@
 import './style.css';
 import { DEFAULTS, loadParams, saveParams, SLIDERS, ParamKey } from './config';
-import { Match } from './match';
+import { Match, type Animal, type MatchConfig } from './match';
+import { RaceBar } from './racebar';
 import { DropAI, HumanController } from './controllers';
 import { cameraTarget, type Cam } from './camera';
 import { Controls } from './input';
@@ -12,8 +13,12 @@ import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
 
 const params = loadParams();
 const controls = new Controls();
-// partida padrão: corrida contra 1 IA (troca de modo/quantidade de IAs vem na Task 6)
-const match = new Match(params, { mode: 'race', aiCount: 1 }, new HumanController(controls), () => new DropAI());
+/** modo e nº de IAs vêm dos parâmetros salvos (botões do painel) */
+const configFromParams = (): MatchConfig => ({
+  mode: params.raceMode ? 'race' : 'training',
+  aiCount: Math.min(3, Math.max(1, Math.round(params.aiCount))) as 1 | 2 | 3,
+});
+const match = new Match(params, configFromParams(), new HumanController(controls), () => new DropAI());
 const fx = new Effects(params);
 
 /** câmera solo (só a torre do jogador) ou global; o Treino é sempre solo */
@@ -25,7 +30,7 @@ const view: View = {
   debug: false,
   time: 0,
   knights: [],
-  solo: false,
+  solo: matchMedia('(pointer: coarse)').matches, // celular começa na visão solo
 };
 Object.assign(view.cam, cameraTarget(match, aspect(), isSolo(), params));
 // alvo suavizado (primeiro estágio da suavização da câmera)
@@ -50,8 +55,8 @@ function syncKnights() {
 }
 syncKnights();
 
-function restartMatch() {
-  match.restart();
+function restartMatch(cfg?: MatchConfig) {
+  match.restart(cfg);
   fx.clear();
   view.knights = [];
   syncKnights();
@@ -120,7 +125,34 @@ function toggleBtn(id: string, on: boolean, label?: string) {
 
 buildPanel();
 $('panel-toggle').onclick = () => $('panel').classList.toggle('hidden');
-$('b-reset').onclick = restartMatch;
+$('b-reset').onclick = () => restartMatch();
+const raceBar = new RaceBar($('racebar'));
+const syncRaceButtons = () => {
+  $('b-mode').textContent = `Modo: ${params.raceMode ? 'Corrida' : 'Treino'}`;
+  $('b-ais').textContent = `IAs: ${params.aiCount}`;
+  ($('b-ais') as HTMLButtonElement).disabled = !params.raceMode;
+  toggleBtn('b-solo', view.solo);
+};
+$('b-mode').onclick = () => {
+  params.raceMode = params.raceMode ? 0 : 1;
+  saveParams(params);
+  syncRaceButtons();
+  restartMatch(configFromParams());
+};
+$('b-ais').onclick = () => {
+  params.aiCount = (params.aiCount % 3) + 1;
+  saveParams(params);
+  syncRaceButtons();
+  restartMatch(configFromParams());
+};
+const toggleSolo = () => { view.solo = !view.solo; syncRaceButtons(); };
+$('b-solo').onclick = toggleSolo;
+addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) toggleSolo(); });
+syncRaceButtons();
+
+// fim de partida
+const ANIMAL_PT: Record<Animal, string> = { cat: 'gato', fox: 'raposa', rabbit: 'coelho', bear: 'urso' };
+$('end-again').onclick = () => restartMatch();
 document.querySelectorAll<HTMLElement>('[data-spell]').forEach((el) => {
   el.onclick = () => {
     const [element, arc] = el.dataset.spell!.split(':');
@@ -161,6 +193,8 @@ $('b-defaults').onclick = () => {
     pl.board.applyParams();
   }
   buildPanel();
+  syncRaceButtons();
+  restartMatch(configFromParams());
 };
 $('b-copy').onclick = async () => {
   const text = JSON.stringify(params, null, 2);
@@ -251,6 +285,14 @@ function frame(now: number) {
   }
 
   updateBadge();
+  raceBar.update(match, params.gemHeight);
+  const ended = match.state === 'ended' && match.winner !== null;
+  $('end-screen').classList.toggle('hidden', !ended);
+  if (ended) {
+    const w = match.winner!;
+    $('end-title').textContent = w.human ? 'Vitória!' : `Derrota — a ${ANIMAL_PT[w.animal]} canalizou a Gema`;
+    $('end-sub').textContent = w.human ? 'Você canalizou a Gema' : '';
+  }
 
   // HUD (tabuleiro do jogador humano)
   const game = match.human.board;

@@ -16,6 +16,15 @@ describe('Match', () => {
     expect(mk({ mode: 'training', aiCount: 1 }).players.length).toBe(1);
   });
 
+  it('exposes mode and aiCount', () => {
+    const m = mk({ mode: 'race', aiCount: 3 });
+    expect(m.mode).toBe('race');
+    expect(m.aiCount).toBe(3);
+    m.restart({ mode: 'training', aiCount: 2 });
+    expect(m.mode).toBe('training');
+    expect(m.aiCount).toBe(2);
+  });
+
   it('magic clock grants every player at the same time', () => {
     // AIs idle here: DropAI would cast (and empty) its slot on the frame after the grant
     const m = new Match({ ...DEFAULTS, spellInterval: 1 }, { mode: 'race', aiCount: 2 }, idle, () => idle);

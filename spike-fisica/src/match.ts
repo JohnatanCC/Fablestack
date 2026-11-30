@@ -42,6 +42,14 @@ export class Match {
     this.build();
   }
 
+  get mode(): 'race' | 'training' {
+    return this.cfg.mode;
+  }
+
+  get aiCount(): 1 | 2 | 3 {
+    return this.cfg.aiCount;
+  }
+
   get human(): Player {
     return this.players[0];
   }

@@ -28,6 +28,8 @@ export const DEFAULTS = {
   viewHeight: 24,
   cameraSmooth: 0.8,
   gemHeight: 30,
+  raceMode: 1, // 1 = corrida, 0 = treino (botão do painel)
+  aiCount: 1, // 1–3 IAs (botão do painel)
 };
 
 export type Params = typeof DEFAULTS;
@@ -73,7 +75,7 @@ export const SLIDERS: SliderDef[] = [
   { key: 'timeScale', label: 'Velocidade do tempo', min: 0.1, max: 2, step: 0.05, group: 'Mundo' },
 ];
 
-const STORAGE = 'fablestack-spike-params-v11';
+const STORAGE = 'fablestack-spike-params-v12';
 
 export function loadParams(): Params {
   try {

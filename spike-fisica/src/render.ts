@@ -12,9 +12,9 @@ export interface View {
   solo: boolean;
 }
 
-/** Corrida = mais de uma ilha (o Treino só tem o jogador humano). */
+/** Corrida = modo corrida (o Treino só tem o jogador humano). */
 export function isRace(match: Match) {
-  return match.players.length > 1;
+  return match.mode === 'race';
 }
 
 export function render(ctx: CanvasRenderingContext2D, w: number, h: number, match: Match, view: View, fx: Effects) {
