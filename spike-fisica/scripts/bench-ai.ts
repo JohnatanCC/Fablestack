@@ -2,8 +2,12 @@
  * Bancada da IA (sem navegador): `npm run bench:ai` (= npx vite-node scripts/bench-ai.ts).
  *   1) desempenho: corrida com 3 IAs 'normal' por 60 s simulados; ms de IA por quadro (soma das IAs)
  *      e do match.step inteiro — alvo: média ≤ 8 ms, p95 ≤ 12 ms.
- *   2) força: 1v1 'hard' × 'easy', 5 sementes, gema a 20 — alvo: hard vence ≥ 4.
- * Argumentos: `perf [easy|normal|hard]` ou `strength` para rodar só uma parte.
+ *      Orçamento real de relógio, uma vez de pensar por quadro desenhado (quadros atrasados com
+ *      vários match.step só pensam no primeiro). Relata média, p95, p99 e máximo.
+ *   2) força: 1v1 'hard' × 'easy', 5 sementes, gema a 20, orçamento por passos (determinístico:
+ *      o resultado não depende da velocidade da máquina) — alvo: hard vence ≥ 4/5.
+ * Sai com código 1 se algum alvo falhar.
+ * Argumentos: `perf [easy|normal|hard]` ou `strength [time]` para rodar só uma parte.
  */
 import type { Board, Input } from '../src/board';
 import { DEFAULTS } from '../src/config';
@@ -87,13 +91,21 @@ function perf(seed: number, seconds: number, difficulty: Difficulty) {
     const ai: number[] = [];
     const step: number[] = [];
     let thinkers = 0;
-    for (let f = 0; f < Math.round(seconds / DT); f++) {
+    let simulated = 0;
+    // quadros desenhados como no main.ts: em geral 1 passo fixo; a cada 15 quadros um quadro
+    // atrasado com 3 passos de recuperação. Só o 1º passo de cada quadro dá a vez de pensar.
+    for (let frame = 0; simulated < Math.round(seconds / DT); frame++) {
       for (const t of timed) t.ms = 0;
-      const t0 = performance.now();
-      m.step(DT);
-      step.push(performance.now() - t0);
+      const steps = frame % 15 === 14 ? 3 : 1;
+      let frameThinkers = 0;
+      for (let k = 0; k < steps; k++, simulated++) {
+        const t0 = performance.now();
+        m.step(DT, { think: k === 0 });
+        step.push(performance.now() - t0);
+        frameThinkers += timed.filter((t) => t.inner.thought).length;
+      }
       ai.push(timed.reduce((s, t) => s + t.ms, 0));
-      thinkers = Math.max(thinkers, timed.filter((t) => t.inner.thought).length);
+      thinkers = Math.max(thinkers, frameThinkers);
     }
     const tops = m.players.slice(1).map((p) => `${p.board.towerTop.toFixed(1)}/${p.board.lost}`).join(' ');
     const sim = Math.max(...timed.map((t) => t.inner.planner.maxSimMs));
@@ -106,9 +118,10 @@ function perf(seed: number, seconds: number, difficulty: Difficulty) {
 
 function duel(seed: number, maxSeconds: number) {
   return withSeed(seed, () => {
-    const hard = new AIController('hard', mulberry32(seed * 7 + 1));
+    const hard = new Timed(new AIController('hard', mulberry32(seed * 7 + 1), { budget: duelBudget }));
+    const easy = new Timed(new AIController('easy', mulberry32(seed * 7 + 2), { budget: duelBudget }));
     const m = new Match({ ...DEFAULTS, gemHeight: 20 }, { mode: 'race', aiCount: 1, difficulty: 'easy' }, hard,
-      () => new AIController('easy', mulberry32(seed * 7 + 2)));
+      () => easy);
     let f = 0;
     const max = Math.round(maxSeconds / DT);
     while (m.state === 'playing' && f < max) {
@@ -119,32 +132,49 @@ function duel(seed: number, maxSeconds: number) {
     return {
       winner: m.winner ? (m.winner.index === 0 ? 'hard' : 'easy') : 'none',
       time: f * DT,
-      hard: `top ${h.towerTop.toFixed(1)} lost ${h.lost}`,
-      easy: `top ${e.towerTop.toFixed(1)} lost ${e.lost}`,
+      hard: `top ${h.towerTop.toFixed(1)} lost ${h.lost} placed ${h.placedCount} unplanned ${hard.unplanned} lat p50 ${med(hard.latency)}`,
+      easy: `top ${e.towerTop.toFixed(1)} lost ${e.lost} placed ${e.placedCount} unplanned ${easy.unplanned} lat p50 ${med(easy.latency)}`,
     };
   });
 }
 
+const med = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return `${((s[Math.floor(s.length / 2)] ?? 0) * 1000).toFixed(0)} ms`;
+};
+
 const which = process.argv[2];
+let failed = false;
+// `strength time`: duelos com o orçamento de relógio do jogo (diagnóstico; não é reproduzível).
+// SEEDS=1,2,3 muda as sementes dos duelos (padrão 1..5; alvo: hard vence ≥ 80%).
+const SEEDS = (process.env.SEEDS ?? '1,2,3,4,5').split(',').map(Number);
+const duelBudget = process.argv[3] === 'time' ? 'time' : 'steps';
 if (which !== 'strength') {
   const level = (process.argv[3] ?? 'normal') as Difficulty;
   console.log(`== desempenho: 3 IAs ${level}, 60 s simulados (gema 60) ==`);
   const r = perf(1234, 60, level);
-  console.log(`IA por quadro (soma):  ${fmt(r.ai)}`);
-  console.log(`match.step inteiro:    ${fmt(r.step)}`);
-  console.log(`máx. IAs pensando no mesmo quadro: ${r.thinkers} · simulação mais lenta ${r.sim.toFixed(2)} ms`);
+  console.log(`IA por quadro desenhado (soma, com recuperação a cada 15): ${fmt(r.ai)}`);
+  console.log(`match.step inteiro (por passo):  ${fmt(r.step)}`);
+  console.log(`máx. vezes de pensar no mesmo quadro desenhado: ${r.thinkers} · simulação mais lenta ${r.sim.toFixed(2)} ms`);
   console.log(`torres (topo/perdidas): ${r.tops}`);
   console.log(`espera até o 1º plano da peça: ${fmt(r.lat)} · peças sem plano ${r.unplanned}/${r.pieces}`);
   const ok = r.ai.avg <= 8 && r.ai.p95 <= 12;
+  if (!ok) failed = true;
   console.log(`alvo (média ≤ 8, p95 ≤ 12): ${ok ? 'OK' : 'FALHOU'}`);
 }
 if (which !== 'perf') {
-  console.log('== força: hard × easy, gema 20 ==');
+  console.log(`== força: hard × easy, gema 20, ${SEEDS.length} sementes, orçamento ${duelBudget === 'steps' ? 'por passos (determinístico)' : 'de relógio (NÃO reproduzível)'} ==`);
   let wins = 0;
-  for (const seed of [1, 2, 3, 4, 5]) {
+  for (const seed of SEEDS) {
     const r = duel(seed, 300);
     if (r.winner === 'hard') wins++;
     console.log(`semente ${seed}: vencedor ${r.winner} em ${r.time.toFixed(1)} s | hard ${r.hard} | easy ${r.easy}`);
   }
-  console.log(`hard venceu ${wins}/5 (alvo ≥ 4): ${wins >= 4 ? 'OK' : 'FALHOU'}`);
+  const need = Math.ceil(0.8 * SEEDS.length);
+  if (wins < need) failed = true;
+  console.log(`hard venceu ${wins}/${SEEDS.length} (alvo ≥ ${need}): ${wins >= need ? 'OK' : 'FALHOU'}`);
+}
+if (failed) {
+  console.log('ALVO FALHOU');
+  process.exit(1);
 }
