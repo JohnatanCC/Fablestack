@@ -242,7 +242,9 @@ function frame(now: number) {
     acc += elapsed * params.timeScale;
     let steps = 0;
     while (acc >= DT && steps < 5) {
-      match.step(DT);
+      // só o primeiro passo do quadro dá a vez de pensar: quadros de recuperação (vários passos)
+      // não multiplicam o tempo de IA
+      match.step(DT, { think: steps === 0 });
       acc -= DT;
       steps++;
     }

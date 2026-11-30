@@ -4,6 +4,7 @@ import { DEFAULTS } from '../../src/config';
 import { DropAI, EMPTY_INPUT, type Controller, type MatchView } from '../../src/controllers';
 import { Match } from '../../src/match';
 import { AIController } from '../../src/ai/aiController';
+import { cloneBoard } from '../../src/ai/snapshot';
 
 const DT = 1 / 60;
 
@@ -193,8 +194,13 @@ describe('AIController', () => {
       expect(b.active).not.toBeNull();
       // sem a vez de pensar por 2,5 s (a peça fica parada: o tabuleiro não avança)
       for (let i = 0; i < 150; i++) ai.poll(DT, b, wait);
+      // o start() (raios + cópia da torre) também espera a vez de pensar
+      expect(ai.planner.starts).toBe(0);
+      expect(ai.wantsToThink()).toBe(true);
+      expect(ai.thought).toBe(false);
+      ai.poll(DT, b, think);
       expect(ai.planner.starts).toBe(1);
-      expect(ai.planner.done).toBe(false);
+      expect(ai.thought).toBe(true);
       for (let i = 0; i < 600 && !ai.planner.done; i++) ai.poll(DT, b, think);
       expect(ai.planner.done).toBe(true);
       expect(ai.plan).not.toBeNull();
@@ -217,9 +223,10 @@ describe('AIController', () => {
       b.spells.slot = null;
       b.curses.slot = { element: 'earth', arcane: false };
       expect(ai.poll(DT, b, ctx).cast).toBe(true);
-      // e também com um feitiço ainda na mão
-      b.spells.slot = { element: 'water', arcane: false };
-      expect(ai.poll(DT, b, ctx).cast).toBe(true);
+      // (no jogo só uma magia fica na mão por vez: o relógio mágico esvazia as duas e entrega
+      // uma só. Com as duas na mão, castMagic lançaria o feitiço, não a maldição; por isso o
+      // teste não monta esse estado.)
+      expect(b.spells.slot).toBeNull();
     });
 
     it('releases the plan lock when the piece is below its landing target', () => {
@@ -243,4 +250,90 @@ describe('AIController', () => {
       expect(ai.planner.starts).toBeGreaterThan(locked);
     });
   });
+});
+
+describe('AI scheduling and determinism', () => {
+  it('Match.step({ think: false }) gives nobody a turn to think (one budget per rendered frame)', () => {
+    withSeed(3, () => {
+      const ais: AIController[] = [];
+      const m = new Match({ ...DEFAULTS, gemHeight: 60 }, { mode: 'race', aiCount: 2, difficulty: 'normal' },
+        idle, (i, d) => { const ai = new AIController(d, mulberry32(i)); ais.push(ai); return ai; });
+      // um quadro desenhado com 5 passos de recuperação: só o primeiro pensa
+      let thinkSteps = 0;
+      for (let frame = 0; frame < 60; frame++) {
+        for (let s = 0; s < 5; s++) {
+          m.step(DT, { think: s === 0 });
+          const thinkers = ais.filter((a) => a.thought).length;
+          expect(thinkers).toBeLessThanOrEqual(1);
+          if (s > 0) expect(thinkers).toBe(0);
+          if (thinkers) thinkSteps++;
+        }
+      }
+      expect(thinkSteps).toBeGreaterThan(0);
+      // sem nenhuma vez de pensar, o start() nunca roda
+      const m2 = new Match({ ...DEFAULTS, gemHeight: 60 }, { mode: 'race', aiCount: 1, difficulty: 'normal' },
+        idle, () => new AIController('normal', mulberry32(9)));
+      const ai2 = m2.players[1].controller as AIController;
+      for (let f = 0; f < 120; f++) m2.step(DT, { think: false });
+      expect(m2.players[1].board.active).not.toBeNull();
+      expect(ai2.wantsToThink()).toBe(true);
+      expect(ai2.planner.starts).toBe(0);
+      m2.step(DT);
+      expect(ai2.planner.starts).toBe(1);
+      expect(ai2.thought).toBe(true);
+    });
+  }, 30_000);
+
+  it('replans when an earth/air spell enchants the held piece', () => {
+    withSeed(5, () => {
+      const b = new Board({ ...DEFAULTS, gemHeight: 60 });
+      const ai = new AIController('normal', mulberry32(1), { budget: 'steps' });
+      const ctx: MatchView = { opponents: [], gemHeight: 60, timeToSwap: 30 };
+      let f = 0;
+      while (!(b.active && ai.plan && ai.planner.done) && f++ < 600) b.step(DT, ai.poll(DT, b, ctx));
+      expect(ai.plan).not.toBeNull();
+      const starts = ai.planner.starts;
+      b.spells.grant({ element: 'earth', arcane: false });
+      b.step(DT, { ...EMPTY_INPUT, cast: true });
+      expect(b.active?.enchant).toBe('earth');
+      ai.poll(DT, b, ctx);
+      expect(ai.planner.starts).toBe(starts + 1);
+    });
+  });
+
+  it('same seeds + step budget → same pieces and same AI choices, however many clones are made', () => {
+    const run = (extraClones: number) => withSeed(77, () => {
+      const hard = new AIController('hard', mulberry32(1), { budget: 'steps' });
+      const easy = new AIController('easy', mulberry32(2), { budget: 'steps' });
+      const m = new Match({ ...DEFAULTS, gemHeight: 60 }, { mode: 'race', aiCount: 1, difficulty: 'easy' },
+        hard, () => easy);
+      const pieces: string[][] = [[], []];
+      const choices: string[] = [];
+      const bodies: unknown[] = [null, null];
+      const plans: unknown[] = [null, null];
+      for (let f = 0; f < 3000; f++) {
+        m.step(DT);
+        // uma máquina mais rápida faria mais cópias por quadro: não pode mudar nada
+        for (let k = 0; k < extraClones; k++) cloneBoard(m.players[k % 2].board);
+        m.players.forEach((pl, i) => {
+          const a = pl.board.active;
+          if (a && a.body !== bodies[i]) {
+            bodies[i] = a.body;
+            pieces[i].push((a.body.getUserData() as PieceData).def.name, pl.board.next.name);
+          }
+          const plan = (i === 0 ? hard : easy).plan;
+          if (plan && plan !== plans[i]) {
+            plans[i] = plan;
+            choices.push(`${f}:${i}:${plan.c.rot}@${plan.c.x}`);
+          }
+        });
+      }
+      return { pieces, choices, tops: m.players.map((p) => p.board.towerTop), lost: m.players.map((p) => p.board.lost) };
+    });
+    const a = run(0);
+    const b = run(3);
+    expect(a.pieces[0].length).toBeGreaterThan(5);
+    expect(a.choices.length).toBeGreaterThan(5);
+    expect(b).toEqual(a);
+  }, 60_000);
 });

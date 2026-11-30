@@ -7,6 +7,7 @@ import { DIFFICULTY, pickIndex, type DifficultyProfile } from './difficulty';
 import type { SimResult } from './evaluate';
 import { Planner } from './planner';
 import { shouldCast } from './spellBrain';
+import type { Element } from '../spells';
 
 export interface ChosenPlan {
   c: Candidate;
@@ -28,6 +29,8 @@ const COMMIT_HEIGHT = 4;
 const KEEP_MARGIN = 1;
 /** intervalo entre decisões de feitiço (s); maldições saem na hora */
 const SPELL_EVERY = 0.5;
+/** no modo de orçamento por passos, quanto um start() (raios + cópia da torre) desconta da vez */
+const START_COST_STEPS = 4;
 
 /**
  * Oponente controlado pelo computador: planeja em fatias de tempo a cada quadro e guia a peça
@@ -53,18 +56,31 @@ export class AIController implements Controller {
   /** o último poll rodou simulações do planejador */
   thought = false;
 
-  constructor(difficulty: Difficulty, private rng: () => number = Math.random) {
+  /**
+   * @param opts.budget 'time' (padrão, o jogo): cada vez de pensar gasta até budgetMs de relógio;
+   *   'steps': gasta budgetSteps passos de simulação, independente da velocidade da máquina
+   *   (testes e bancada reproduzíveis).
+   */
+  constructor(difficulty: Difficulty, private rng: () => number = Math.random,
+    opts: { budget?: 'time' | 'steps' } = {}) {
     this.profile = DIFFICULTY[difficulty];
+    this.stepBudget = opts.budget === 'steps';
   }
+
+  private readonly stepBudget: boolean;
+  /** um replanejamento foi pedido e o start() espera a vez desta IA pensar */
+  private pending = false;
+  private enchant: Element | null = null;
+  private soap = false;
 
   /** o plano escolhido para a peça na mão (null enquanto ainda não há um) */
   get plan(): ChosenPlan | null {
     return this.chosen;
   }
 
-  /** há uma peça na mão com planejamento por terminar */
+  /** há uma peça na mão com planejamento por começar ou por terminar */
   wantsToThink(): boolean {
-    return this.body !== null && !this.planner.done;
+    return this.body !== null && (this.pending || !this.planner.done);
   }
 
   poll(dt: number, board: Board, ctx: MatchView): Input {
@@ -77,6 +93,7 @@ export class AIController implements Controller {
     if (this.cooldown > 0) this.cooldown--;
     if (!a) {
       this.body = null;
+      this.pending = false;
       return input;
     }
 
@@ -90,29 +107,62 @@ export class AIController implements Controller {
       replan = true;
     } else if (y > this.lastY + RESET_JUMP) {
       replan = true;
+    } else if (a.enchant !== this.enchant || a.soap !== this.soap) {
+      // feitiço (terra/ar) ou sabão aplicado na peça na mão: o plano antigo não vale mais
+      replan = true;
     }
+    this.enchant = a.enchant;
+    this.soap = a.soap;
     this.lastY = y;
+    const idle = this.planner.done && !this.pending;
     // o relógio do replanejamento periódico só anda com o plano já terminado: conta a partir do
     // fim do plano, então um plano lento (dividido com outras IAs) não é refeito logo ao acabar
-    if (this.planner.done) this.sincePlanDone += dt;
+    if (idle) this.sincePlanDone += dt;
     // replanejamento periódico só enquanto ainda dá tempo de mudar de ideia
-    if (this.sincePlanDone >= REPLAN_EVERY && this.planner.done && !this.committed(y)) replan = true;
+    if (this.sincePlanDone >= REPLAN_EVERY && idle && !this.committed(y)) replan = true;
 
     if (replan) {
-      this.planner.start(board, def, { enchant: a.enchant, soap: a.soap }, this.profile.candidates, ctx.gemHeight);
+      // o start() (raios + cópia da torre) também é trabalho: fica para a vez desta IA pensar
+      this.pending = true;
       this.sincePlanDone = 0;
-      if (this.planner.done) this.pick(y);
     }
-    // a simulação só roda na vez desta IA; fora dela segue guiando pelo plano atual
-    if (!this.planner.done && ctx.mayThink !== false) {
-      this.thought = true;
-      if (this.planner.work(this.profile.budgetMs)) this.pick(y);
-    }
+    // planejamento só na vez desta IA; fora dela segue guiando pelo plano atual
+    if ((this.pending || !this.planner.done) && ctx.mayThink !== false) this.think(board, def, y, ctx);
 
     this.sincePick += dt;
     const target = this.sincePick >= this.profile.reaction ? this.chosen : this.previous;
     if (target) this.steer(board, def, target.c, input);
     return input;
+  }
+
+  /**
+   * A vez desta IA pensar: começa o plano pendente (se houver) e avança as simulações, tudo
+   * dentro de um único orçamento (budgetMs de relógio, ou budgetSteps passos no modo 'steps').
+   */
+  private think(board: Board, def: PieceDef, y: number, ctx: MatchView) {
+    this.thought = true;
+    const t0 = performance.now();
+    let steps = this.profile.budgetSteps;
+    if (this.pending) {
+      this.pending = false;
+      const a = board.active!;
+      this.planner.start(board, def, { enchant: a.enchant, soap: a.soap }, this.profile.candidates, ctx.gemHeight);
+      steps -= START_COST_STEPS;
+      if (this.planner.done) {
+        this.pick(y);
+        return;
+      }
+    }
+    let done: boolean;
+    if (this.stepBudget) {
+      done = this.planner.work({ steps: Math.max(1, steps) });
+    } else {
+      const left = this.profile.budgetMs - (performance.now() - t0);
+      // o start() já gastou a vez inteira: as simulações começam na próxima
+      if (left <= 0) return;
+      done = this.planner.work({ ms: left });
+    }
+    if (done) this.pick(y);
   }
 
   /** a peça já está perto de pousar no plano atual: trocar agora a arrastaria pela torre */

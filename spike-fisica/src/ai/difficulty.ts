@@ -10,14 +10,16 @@ export interface DifficultyProfile {
   softDrop: boolean;
   /** tempo de planejamento por quadro (ms) */
   budgetMs: number;
+  /** o mesmo orçamento em passos de simulação (modo determinístico: testes e bancada) */
+  budgetSteps: number;
   /** chance de ignorar uma decisão de magia naquela janela */
   spellSkip: number;
 }
 
 export const DIFFICULTY: Record<Difficulty, DifficultyProfile> = {
-  easy: { reaction: 0.6, candidates: 8, pickWeights: [0.6, 0.25, 0.15], softDrop: false, budgetMs: 4, spellSkip: 0.5 },
-  normal: { reaction: 0.35, candidates: 16, pickWeights: [0.85, 0.15], softDrop: true, budgetMs: 7, spellSkip: 0.15 },
-  hard: { reaction: 0.15, candidates: 28, pickWeights: [1], softDrop: true, budgetMs: 9, spellSkip: 0 },
+  easy: { reaction: 0.6, candidates: 8, pickWeights: [0.6, 0.25, 0.15], softDrop: false, budgetMs: 4, budgetSteps: 8, spellSkip: 0.5 },
+  normal: { reaction: 0.35, candidates: 16, pickWeights: [0.85, 0.15], softDrop: true, budgetMs: 7, budgetSteps: 14, spellSkip: 0.15 },
+  hard: { reaction: 0.15, candidates: 28, pickWeights: [1], softDrop: true, budgetMs: 9, budgetSteps: 18, spellSkip: 0 },
 };
 
 /**

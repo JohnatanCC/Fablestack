@@ -111,9 +111,15 @@ export class Match {
     return null;
   }
 
-  step(dt: number) {
+  /**
+   * Um passo fixo da partida. `think` diz se este passo dá a vez de pensar a uma IA: o laço do
+   * navegador roda vários passos por quadro desenhado quando atrasa, e só o primeiro pensa
+   * (um orçamento por quadro desenhado). Testes e bancada sem tela chamam step() uma vez por
+   * quadro simulado e deixam o padrão (pensa em todo passo).
+   */
+  step(dt: number, opts: { think?: boolean } = {}) {
     const playing = this.state === 'playing';
-    const thinker = playing ? this.pickThinker() : null;
+    const thinker = playing && opts.think !== false ? this.pickThinker() : null;
     for (const pl of this.players) {
       const ctx: MatchView = {
         opponents: this.players.filter((o) => o !== pl).map((o) => o.board),
