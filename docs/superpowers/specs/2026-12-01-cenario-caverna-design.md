@@ -47,6 +47,27 @@ De baixo para cima:
 5. **Topo:** em vez de estalactites, **a saída da caverna**. Quando a câmera sobe até lá, aparece o lado de fora:
    **céu escuro e sombrio, com fumaça no lugar das nuvens**.
 
+## Conceito visual aprovado
+
+Imagem de referência: `art/cenario/caverna/conceito.webp` (gerada pelo usuário; "se a estética visual for essa
+vai ficar impecável"). Ela define a cara do cenário:
+
+- tudo banhado num **filtro azulado**: paredes e rochas em azul-violeta, fundo em azul mais claro e enevoado;
+- fósseis gigantes (crânio de dragão, espinha em arco, garra) como silhuetas azuladas e desbotadas ao fundo;
+- presas de osso curvas com chama azul na ponta, em fileiras, mais nítidas na frente;
+- estacas de pedra roxas em primeiro plano e chamas ciano largas e onduladas no chão, com brilho magenta/vermelho
+  por baixo;
+- morcegos-esqueleto de osso creme com chama azul;
+- no topo, a abertura com céu noturno, lua crescente e fumaça;
+- estalactites roxas com cristais ciano emoldurando o topo.
+
+**Correção do usuário:** a plataforma gigante do meio não existe. Cada jogador tem a sua base **pequena** (rocha
+roxa de topo plano, sustentada por presas de osso e uma coluna de vértebras, como na imagem, mas na largura da
+ilha de cada torre).
+
+**Filtro azulado:** as camadas são geradas já nessa paleta; por código, um véu azul leve por camada de fundo
+(em cache) reforça a unidade, sem pintar as peças nem os cavaleiros.
+
 ## Propostas minhas (o usuário pode corrigir)
 
 - **Paleta:**
