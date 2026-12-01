@@ -94,6 +94,29 @@ function layer(src: Src, k: number, color: [number, number, number], scale = 1, 
   return c;
 }
 
+/**
+ * Como layer, para imagens que se repetem (na horizontal, na vertical ou nas duas): o desfoque é feito
+ * com as cópias vizinhas já no lugar, então as bordas não escurecem e a emenda continua invisível.
+ */
+function tiledLayer(src: Src, k: number, color: [number, number, number], scale: number, blur: number, tx: boolean, ty: boolean): HTMLCanvasElement {
+  const w = Math.round(src.width * scale), h = Math.round(src.height * scale);
+  const padX = tx ? 0 : Math.ceil(blur * 2);
+  const c = document.createElement('canvas');
+  c.width = w + padX * 2;
+  c.height = h;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  if (blur > 0) g.filter = `blur(${blur}px)`;
+  for (let j = ty ? -1 : 0; j <= (ty ? 1 : 0); j++) for (let i = tx ? -1 : 0; i <= (tx ? 1 : 0); i++) g.drawImage(src, padX + i * w, j * h, w, h);
+  g.filter = 'none';
+  if (k > 0) {
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = `rgba(${color[0]},${color[1]},${color[2]},${k})`;
+    g.fillRect(0, 0, c.width, c.height);
+  }
+  return c;
+}
+
 /** faixa de 1 px de largura com um degradê vertical */
 function gradStrip(h: number, stops: [number, string][]): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -120,9 +143,9 @@ const RANGE_FADE = 260;
  * [ampliação, desfoque (px), cor, força da tinta, parallax, base (blocos acima do buraco), deslocamento]
  */
 const RANGES: [number, number, [number, number, number], number, number, number, number][] = [
-  [3, 2, [44, 52, 140], 0.94, 0.14, -1.5, 0],
-  [2.3, 1.3, [54, 62, 160], 0.88, 0.22, -1.6, 420],
-  [1.7, 0.6, [66, 74, 184], 0.72, 0.32, -1.7, 150],
+  [3, 3.2, [44, 52, 140], 0.94, 0.14, -1.5, 0],
+  [2.3, 2.2, [54, 62, 160], 0.88, 0.22, -1.6, 420],
+  [1.7, 1.1, [66, 74, 184], 0.72, 0.32, -1.7, 150],
 ];
 /** patamar: a serra em cima e, embaixo dela, a rocha se desfazendo na névoa da parede */
 function terrace(ridge: HTMLCanvasElement, col: [number, number, number], fadeH: number): HTMLCanvasElement {
@@ -193,11 +216,11 @@ function build(): Built {
     // parede: teto mais escuro, névoa clara no meio (como luz ao fundo da caverna), violeta embaixo
     wall: gradStrip(256, [[0, '#1c2270'], [0.3, '#262f8a'], [0.58, '#2f409e'], [0.82, '#262680'], [1, '#1e1762']]),
     // rocha da parede do fundo (grande e desbotada pela névoa) e colunas que ligam o chão ao teto
-    rock: layer(g('caverna/parede'), 0.55, [40, 48, 134], 2),
-    columns: COLUMNS.map(([scale, , , tint]) => layer(g('caverna/coluna'), tint, [38, 44, 126], scale)),
+    rock: tiledLayer(g('caverna/parede'), 0.55, [40, 48, 134], 2, 2.6, true, true),
+    columns: COLUMNS.map(([scale, , , tint, , blur, color]) => tiledLayer(g('caverna/coluna'), tint, color, scale, blur, false, true)),
     // serras em profundidade: quanto mais longe, maior, mais clara e mais fora de foco
     ranges: RANGES.map(([scale, blur, color, tint]) => terrace(layer(g('caverna/estacas'), tint, color, scale, blur), color, RANGE_FADE)),
-    tusksHuge: tusks.map((t) => layer(t, 0.8, [70, 84, 176], 2.6, 1.2)),
+    tusksHuge: tusks.map((t) => layer(t, 0.8, [70, 84, 176], 2.6, 2.2)),
     sky: gradStrip(128, [[0, '#0e1238'], [0.6, '#1c2a6a'], [1, '#34509c']]),
     // claridade fria que entra pela boca da caverna
     light: gradStrip(128, [[0, 'rgba(120,180,255,0.4)'], [1, 'rgba(120,180,255,0)']]),
@@ -206,9 +229,9 @@ function build(): Built {
     rim: layer(g('caverna/estacas'), 0.9, [34, 42, 124], 2),
     // fósseis presos à parede do fundo: grandes, na cor da névoa, levemente fora de foco
     fossils: [
-      layer(g('caverna/fossil-cranio'), 0.76, FOSSIL, 3.4, 0.9),
-      layer(g('caverna/fossil-espinha'), 0.78, FOSSIL, 3.4, 0.9),
-      layer(g('caverna/fossil-garra'), 0.77, FOSSIL, 3, 0.9),
+      layer(g('caverna/fossil-cranio'), 0.76, FOSSIL, 3.4, 1.9),
+      layer(g('caverna/fossil-espinha'), 0.78, FOSSIL, 3.4, 1.9),
+      layer(g('caverna/fossil-garra'), 0.77, FOSSIL, 3, 1.9),
     ],
     ridge: layer(g('caverna/estacas'), 0.22, [58, 56, 170], 1.5),
     tusksBack: tusks.map((t) => layer(t, 0.42, WALL, 1.5)),
@@ -275,10 +298,15 @@ const WALL_F = 0.3;
 const WALL_PERIOD = 120;
 /** força da névoa (degradê claro no meio) por cima da rocha da parede */
 const WALL_VEIL = 0.5;
-/** colunas de rocha do chão ao teto, da mais distante para a mais próxima: [ampliação, parallax, distância entre elas (blocos), tinta, fase] */
-const COLUMNS: [number, number, number, number, number][] = [
-  [1.6, 0.36, 27, 0.62, 11],
-  [2.4, 0.5, 43, 0.4, -16],
+/**
+ * colunas de rocha do chão ao teto, da mais distante para a mais próxima:
+ * [ampliação, parallax, distância entre elas (blocos), tinta, fase, desfoque (px), cor]
+ * A primeira é uma camada só de vultos: pilares enormes, bem escuros e fora de foco, colados na parede.
+ */
+const COLUMNS: [number, number, number, number, number, number, [number, number, number]][] = [
+  [4.2, 0.32, 58, 0.86, 26, 3, [30, 34, 108]],
+  [1.6, 0.38, 27, 0.62, 11, 1.4, [38, 44, 126]],
+  [2.4, 0.5, 43, 0.4, -16, 0.6, [38, 44, 126]],
 ];
 /** fósseis na parede: [fóssil, x (blocos), base (blocos acima do buraco)] */
 const FOSSILS: [number, number, number][] = [
@@ -313,6 +341,14 @@ function drawBats(ctx: CanvasRenderingContext2D, v: SceneView, edge: number) {
     if (!insideCave(y - size / 2, edge)) continue; // morcego não sai da caverna
     const frame = Math.floor(v.time * 12 + i * 3) % BAT_FRAMES;
     ctx.drawImage(sheet, frame * BAT_PX, 0, BAT_PX, BAT_PX, Math.round(x - size / 2), Math.round(y - size / 2), size, size);
+  }
+}
+
+/** fósseis encravados na parede */
+function drawFossils(ctx: CanvasRenderingContext2D, v: SceneView, b: Built, edge: number) {
+  for (const [i, X, Y] of FOSSILS) {
+    const base = py(v, PIT_Y + Y, WALL_F);
+    if (insideCave(base, edge)) scatter(ctx, v, b.fossils[i], WALL_PERIOD, X, base, WALL_F);
   }
 }
 
@@ -379,13 +415,10 @@ export function drawCaveBack(ctx: CanvasRenderingContext2D, v: SceneView): boole
     ctx.rect(0, edge, v.w, v.h - edge);
     ctx.clip();
   }
-  for (const [i, X, Y] of FOSSILS) {
-    const base = py(v, PIT_Y + Y, WALL_F);
-    if (insideCave(base, edge)) scatter(ctx, v, b.fossils[i], WALL_PERIOD, X, base, WALL_F);
-  }
   // colunas de rocha ao longe: do teto (ou da borda da caverna) até sumirem atrás do chão
   for (let c = 0; c < COLUMNS.length; c++) {
     const [, f, period, , phase] = COLUMNS[c];
+    if (c === 1) drawFossils(ctx, v, b, edge); // os fósseis ficam entre os vultos e as colunas
     const src = b.columns[c];
     const cw = src.width * k, chh = src.height * k;
     const pw = period * v.ppu;
