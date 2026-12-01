@@ -46,6 +46,37 @@ describe('regras: estabilidade e altura com feitiços', () => {
     expect(b.spells.floaties.has(floaty)).toBe(true);
     expect(b.towerTop).toBeGreaterThan(0.9); // o topo da peça flutuante (~1) conta
   });
+
+  it('a levitação do Ar passa com o tempo: a peça sem apoio cai', () => {
+    const b = new Board({ ...DEFAULTS, airFloatTime: 3 });
+    b.spawnPaused = true;
+    drop(b, 'O', 0);
+    const base = b.lastReleased!;
+    drop(b, 'I', 0, 0, 'air');
+    const piece = b.lastReleased!;
+    b.removePiece(base); // tira o apoio: a peça de Ar fica sozinha no ar
+    const y0 = piece.getPosition().y;
+    steps(b, 60 * 2); // ainda dentro do tempo: continua no ar
+    expect(b.spells.floaties.has(piece)).toBe(true);
+    expect(piece.getPosition().y).toBeGreaterThan(y0 - 0.05);
+    steps(b, 60 * 3); // passou de 3 s: virou peça comum e caiu na ilha
+    expect(b.spells.floaties.has(piece)).toBe(false);
+    expect((piece.getUserData() as { enchant?: string }).enchant).toBeUndefined();
+    expect(piece.getPosition().y).toBeLessThan(y0 - 1.5);
+  });
+
+  it('peça de Ar bem apoiada continua no lugar quando a levitação acaba', () => {
+    const b = new Board({ ...DEFAULTS, airFloatTime: 2 });
+    b.spawnPaused = true;
+    drop(b, 'O', 0);
+    drop(b, 'O', 0, 0, 'air'); // em cima da outra, bem apoiada
+    const air = [...b.placed].find((p) => (p.getUserData() as { enchant?: string }).enchant === 'air')!;
+    const y0 = air.getPosition().y;
+    steps(b, 60 * 4);
+    expect(b.spells.floaties.has(air)).toBe(false);
+    expect(air.getPosition().y).toBeGreaterThan(y0 - 0.2); // só assentou os 0,08 que tinha subido
+    expect(b.placed.has(air)).toBe(true);
+  });
 });
 
 describe('feedback: peça solta', () => {

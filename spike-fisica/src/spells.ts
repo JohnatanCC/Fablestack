@@ -29,6 +29,18 @@ interface Floaty {
   anchorY: number;
   angle: number;
   t: number;
+  /** segundos de levitação que ainda restam */
+  life: number;
+}
+
+/** últimos segundos em que a sustentação vai sumindo (a peça desce devagar em vez de despencar) */
+export const FLOAT_FADE = 1.5;
+/** a peça pisca nestes últimos segundos avisando que vai cair */
+export const FLOAT_WARN = 3;
+
+/** quanto da sustentação ainda existe (1 = flutua firme, 0 = peça normal) */
+export function floatStrength(f: { life: number }) {
+  return Math.max(0, Math.min(1, f.life / FLOAT_FADE));
 }
 
 export interface Fireball {
@@ -172,7 +184,9 @@ export class Spells {
       const pos = body.getPosition();
       const quarter = Math.round(body.getAngle() / (Math.PI / 2)) * (Math.PI / 2);
       g.setBodyDensity(body, g.p.density * 0.5);
-      this.floaties.set(body, { anchorX: pos.x, anchorY: pos.y + FLOAT_LIFT, angle: quarter, t: this.g.rng() * 6 });
+      this.floaties.set(body, {
+        anchorX: pos.x, anchorY: pos.y + FLOAT_LIFT, angle: quarter, t: this.g.rng() * 6, life: g.p.airFloatTime,
+      });
     } else if (enchant === 'earth') {
       // 100% endurecida: vira parte fixa do mundo
       body.setLinearVelocity({ x: 0, y: 0 });
@@ -295,21 +309,33 @@ export class Spells {
         continue;
       }
       f.t += dt;
+      f.life -= dt;
+      if (f.life <= 0) {
+        // a levitação acabou: volta a ser uma peça comum (peso normal, cai se não tiver apoio)
+        this.floaties.delete(b);
+        this.g.setBodyDensity(b, this.g.p.density);
+        const data = b.getUserData() as PieceData;
+        data.enchant = undefined;
+        b.setAwake(true);
+        continue;
+      }
+      // nos últimos instantes a sustentação vai sumindo: a peça desce devagar até se apoiar
+      const s = floatStrength(f);
       const m = b.getMass();
       const pos = b.getPosition();
       const v = b.getLinearVelocity();
-      const k = FLOAT_STIFF * m;
-      const c = 2 * Math.sqrt(FLOAT_STIFF) * 0.9 * m;
+      const k = FLOAT_STIFF * m * s;
+      const c = 2 * Math.sqrt(FLOAT_STIFF) * 0.9 * m * s;
       // a física fica parada na âncora; o "balanço" é só visual (floatBob) — se fosse físico,
       // a peça nunca ficaria parada e a torre nunca poderia canalizar a Gema
       const ty = f.anchorY;
       b.applyForceToCenter(
-        { x: k * (f.anchorX - pos.x) - c * v.x, y: m * gr + k * (ty - pos.y) - c * v.y },
+        { x: k * (f.anchorX - pos.x) - c * v.x, y: s * m * gr + k * (ty - pos.y) - c * v.y },
         true,
       );
       const I = b.getInertia();
       const da = f.angle - b.getAngle();
-      b.applyTorque(I * (FLOAT_STIFF * da - 2 * Math.sqrt(FLOAT_STIFF) * b.getAngularVelocity()), true);
+      b.applyTorque(s * I * (FLOAT_STIFF * da - 2 * Math.sqrt(FLOAT_STIFF) * b.getAngularVelocity()), true);
     }
   }
 

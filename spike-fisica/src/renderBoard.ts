@@ -2,7 +2,7 @@ import type { Board, PieceData } from './board';
 import type { Body } from 'planck';
 import type { Effects } from './effects';
 import { drawPieceArt, drawPieceDeco } from './art';
-import { ELEMENT_COLOR, FloatIslandData, floatBob } from './spells';
+import { ELEMENT_COLOR, FLOAT_WARN, FloatIslandData, floatBob, floatStrength } from './spells';
 import type { Projectile } from './curses';
 
 /**
@@ -77,11 +77,17 @@ export function drawBoard(
     ctx.save();
     // peça flutuante (Ar) balança só no desenho
     const fl = g.spells.floaties.get(b);
-    ctx.translate(toX(pos.x + wob.dx), toY(pos.y + (fl ? floatBob(fl.t) : 0)));
+    ctx.translate(toX(pos.x + wob.dx), toY(pos.y + (fl ? floatBob(fl.t) * floatStrength(fl) : 0)));
     ctx.rotate(-b.getAngle() - wob.rot);
     const lw = Math.max(1, Math.round(ppu * 0.08));
     const ench = data.enchant;
-    const placedEnch = data.state === 'placed' ? ench : undefined;
+    let placedEnch = data.state === 'placed' ? ench : undefined;
+    // levitação acabando: o brilho do Ar pisca, cada vez mais rápido, avisando que a peça vai cair
+    if (fl && fl.life < FLOAT_WARN) {
+      const left = Math.max(0, fl.life);
+      const phase = (FLOAT_WARN - left) * (3 + (FLOAT_WARN - left) * 2);
+      if (Math.sin(phase * Math.PI * 2) < 0) placedEnch = undefined;
+    }
     const st = g.status.get(b);
     // a construção em si
     drawPieceArt(ctx, data.def, ppu, view.time);
@@ -204,7 +210,7 @@ export function drawBoard(
     ctx.save();
     // peça flutuante (Ar) balança só no desenho
     const fl = g.spells.floaties.get(b);
-    ctx.translate(toX(pos.x + wob.dx), toY(pos.y + (fl ? floatBob(fl.t) : 0)));
+    ctx.translate(toX(pos.x + wob.dx), toY(pos.y + (fl ? floatBob(fl.t) * floatStrength(fl) : 0)));
     ctx.rotate(-b.getAngle() - wob.rot);
     if (g.status.get(b)?.burned) ctx.globalAlpha = 0.55;
     drawPieceDeco(ctx, data.def, ppu, view.time);

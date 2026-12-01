@@ -12,6 +12,7 @@ export const DEFAULTS = {
   shakeAmount: 1,
   spellInterval: 30,
   arcaneChance: 0.2,
+  airFloatTime: 10, // segundos que uma peça de Ar fica levitando antes de cair
   wobbleAmount: 1,
   dustAmount: 1,
   adhesion: 0.5,
@@ -69,6 +70,7 @@ export const SLIDERS: SliderDef[] = [
   { key: 'dustAmount', label: 'Fumaça', min: 0, max: 3, step: 0.1, group: 'Efeitos' },
   { key: 'spellInterval', label: 'Recarga da magia (s)', min: 3, max: 60, step: 1, group: 'Magias' },
   { key: 'arcaneChance', label: 'Chance de Arcano', min: 0, max: 1, step: 0.05, group: 'Magias' },
+  { key: 'airFloatTime', label: 'Levitação do Ar (s)', min: 2, max: 30, step: 1, group: 'Magias' },
   { key: 'gemHeight', label: 'Altura da Gema', min: 8, max: 60, step: 1, group: 'Corrida' },
   { key: 'islandWidth', label: 'Largura da ilha', min: 3, max: 12, step: 0.5, group: 'Mundo' },
   { key: 'viewHeight', label: 'Zoom (altura vista mínima)', min: 10, max: 40, step: 1, group: 'Mundo' },

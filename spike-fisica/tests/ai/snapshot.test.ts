@@ -74,7 +74,7 @@ describe('cloneBoard', () => {
     real.refreshMaterial(b);
     c.setStatic();
     const pos = d.getPosition();
-    real.spells.floaties.set(d, { anchorX: pos.x, anchorY: pos.y + 0.08, angle: 0, t: 1 });
+    real.spells.floaties.set(d, { anchorX: pos.x, anchorY: pos.y + 0.08, angle: 0, t: 1, life: 10 });
     real.curses.quakeTime = 1.5;
 
     const sim = cloneBoard(real);
