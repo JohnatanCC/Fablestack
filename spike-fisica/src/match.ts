@@ -2,6 +2,7 @@ import { Board } from './board';
 import type { Params } from './config';
 import { EMPTY_INPUT, type Controller, type Difficulty, type MatchView } from './controllers';
 import { rulesFor } from './modes';
+import type { SurvivalRules } from './modes/survival';
 import type { GameMode, MatchResult, ModeRules, Theme } from './modes/types';
 
 export type Animal = 'cat' | 'fox' | 'rabbit' | 'bear';
@@ -24,7 +25,11 @@ export interface MatchConfig {
 
 export type MatchEvent =
   | { type: 'victory'; winner: number }
-  | { type: 'ended'; result: MatchResult };
+  | { type: 'ended'; result: MatchResult }
+  | { type: 'lifeLost'; player: number; x: number; y: number }
+  | { type: 'lifeGained'; player: number }
+  | { type: 'countdown'; player: number; n: 3 | 2 | 1 }
+  | { type: 'eliminated'; player: number };
 
 export const ISLAND_SPACING = 20;
 export const CHANNEL_TIME = 3;
@@ -55,6 +60,10 @@ export class Match {
 
   get theme(): Theme {
     return this.rules.theme;
+  }
+
+  get survival(): SurvivalRules | null {
+    return this.rules.id === 'survival' ? (this.rules as SurvivalRules) : null;
   }
 
   get params(): Params {
@@ -117,6 +126,7 @@ export class Match {
     const n = this.players.length;
     for (let k = 0; k < n; k++) {
       const pl = this.players[(this.thinkTurn + k) % n];
+      if (this.rules.frozen(pl)) continue; // congelado não pensa
       if (pl.controller.wantsToThink?.()) {
         this.thinkTurn = (pl.index + 1) % n;
         return pl;
