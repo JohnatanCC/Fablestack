@@ -1,6 +1,6 @@
 import './style.css';
 import { DEFAULTS, loadParams, saveParams, SLIDERS, ParamKey } from './config';
-import { CHANNEL_TIME, Match, type Animal, type MatchConfig } from './match';
+import { CHANNEL_TIME, Match, type MatchConfig } from './match';
 import { Sfx, type PlayOpts } from './audio/sfx';
 import { cuesFor, panForIsland } from './audio/sfxMap';
 import type { SfxName } from './audio/recipes';
@@ -13,7 +13,8 @@ import { isRace, render, View } from './render';
 import { FloatTexts, isPerfect, PERFECT_DELAY, RecordTracker } from './feedback';
 import type { Body } from 'planck';
 import { Effects, hexToRgb } from './effects';
-import { Music, nearGem } from './music';
+import { Music, nearGem, survivalIntense } from './music';
+import { blinkAlpha, endText, SurvivalHud } from './survivalHud';
 import { CAST_TIME, KnightState, swordTip } from './knight';
 import { ARCANE_COLOR, ELEMENT_COLOR, ELEMENT_NAME, Element } from './spells';
 import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
@@ -243,6 +244,7 @@ document.querySelectorAll<HTMLElement>('#panel button').forEach((btn) =>
 $('panel-toggle').onclick = () => $('panel').classList.toggle('hidden');
 $('b-reset').onclick = () => restartMatch();
 const raceBar = new RaceBar($('racebar'));
+const survivalHud = new SurvivalHud($('survival-hud'));
 const syncRaceButtons = () => {
   $('b-mode').textContent = `Modo: ${params.raceMode ? 'Corrida' : 'Treino'}`;
   $('b-ais').textContent = `IAs: ${params.aiCount}`;
@@ -296,7 +298,6 @@ document.querySelectorAll<HTMLElement>('#panel button, #panel-toggle').forEach((
   btn.addEventListener('click', () => setTimeout(() => playSfx('click', { priority: 2 }), 0)));
 
 // fim de partida
-const ANIMAL_PT: Record<Animal, string> = { cat: 'gato', fox: 'raposa', rabbit: 'coelho', bear: 'urso' };
 $('end-again').onclick = () => restartMatch();
 document.querySelectorAll<HTMLElement>('[data-spell]').forEach((el) => {
   el.onclick = () => {
@@ -363,6 +364,13 @@ $('b-copy').onclick = async () => {
   setTimeout(() => ($('b-copy').textContent = 'Copiar valores'), 1200);
 };
 
+/** som de um evento da partida: o humano no centro, as IAs mais baixas e pela ilha (nada na visão solo) */
+function matchSfx(name: SfxName, pl: Match['players'][number]) {
+  if (match.state !== 'playing') return;
+  if (pl.human) playSfx(name, { intensity: 1, pan: 0, priority: 2 });
+  else if (!isSolo()) playSfx(name, { intensity: 1, gain: AI_GAIN, pan: panForIsland(pl.index, match.players.length), priority: 1 });
+}
+
 /** Único consumidor de match.events: vitória/derrota (efeito visual + jingle). */
 function handleMatchEvents() {
   for (const ev of match.events) {
@@ -375,6 +383,14 @@ function handleMatchEvents() {
           match.players.filter((pl) => pl !== w).map((pl) => ({ x: match.islandX(pl.index), top: pl.board.towerTop })),
         );
       }
+    } else if (ev.type === 'lifeLost' || ev.type === 'lifeGained') {
+      const pl = match.players[ev.player];
+      const lost = ev.type === 'lifeLost';
+      view.texts.add(lost ? '-1 ♥' : '+1 ♥', match.islandX(pl.index), Math.max(pl.board.towerTop, 0) + 3, lost ? '#ff5a5a' : '#7dff9a', 1.2);
+      // o som de vida ganha já vem do cast do feitiço (sfxMap)
+      if (lost) matchSfx('lifeLost', pl);
+    } else if (ev.type === 'countdown') {
+      matchSfx('countdownTick', match.players[ev.player]);
     } else if (ev.type === 'ended') {
       stopSfx();
       const won = ev.result.winner !== null && !!match.players[ev.result.winner]?.human;
@@ -471,6 +487,9 @@ function frame(now: number) {
     kn.castT = Math.max(0, kn.castT - dtv);
     kn.x = knightX(i);
     kn.y += (knightY(i) - kn.y) * (1 - Math.exp(-elapsed * 2));
+    const st = match.survival?.states[i];
+    kn.grey = !!st?.eliminated;
+    kn.alpha = st ? blinkAlpha(st.invuln, view.time) : 1;
     // as magias saem da ponta da espada (coordenadas locais do tabuleiro)
     const tip = swordTip(kn);
     pl.board.spells.origin = { x: tip.x - match.islandX(i), y: tip.y };
@@ -518,6 +537,8 @@ function frame(now: number) {
   // música: frenética quando alguém está perto da Gema (só na corrida, durante a partida)
   if (match.mode === 'race' && match.state === 'playing') {
     musicIntense = nearGem(match.players.map((pl) => pl.board.towerTop), match.players.some((pl) => pl.channel > 0), params.gemHeight, musicIntense);
+  } else if (match.survival && match.state === 'playing') {
+    musicIntense = survivalIntense(match.survival.timeLeft, match.survival.states[0].lives);
   } else musicIntense = false;
   music.setIntense(musicIntense);
   music.update(elapsed);
@@ -536,6 +557,7 @@ function frame(now: number) {
   raceBar.update(match, params.gemHeight);
   if (now - hudAt >= HUD_INTERVAL_MS) {
     hudAt = now;
+    survivalHud.update(match);
     updateHud();
   }
   lastWorkMs = performance.now() - now;
@@ -564,15 +586,15 @@ function setStyle(el: HTMLElement, prop: string, value: string) {
 
 let endShown = false;
 function updateHud() {
-  const ended = match.state === 'ended' && match.winner !== null;
+  const ended = match.state === 'ended' && match.result !== null;
   if (ended !== endShown) {
     endShown = ended;
     $('end-screen').classList.toggle('hidden', !ended);
   }
   if (ended) {
-    const w = match.winner!;
-    setText('end-title', w.human ? 'Vitória!' : `Derrota — a ${ANIMAL_PT[w.animal]} canalizou a Gema`);
-    setText('end-sub', w.human ? 'Você canalizou a Gema' : '');
+    const t = endText(match.result!, match);
+    setText('end-title', t.title);
+    setText('end-sub', t.sub);
   }
 
   // HUD (tabuleiro do jogador humano)

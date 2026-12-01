@@ -104,3 +104,8 @@ export function nearGem(tops: number[], channeling: boolean, gemHeight: number, 
   const best = Math.max(0, ...tops);
   return wasOn ? best >= gemHeight - 9 : best >= gemHeight - 6;
 }
+
+/** Sobrevivência: frenética nos últimos 30 s ou quando o humano fica com 1 vida. */
+export function survivalIntense(timeLeft: number, humanLives: number): boolean {
+  return timeLeft <= 30 || humanLives === 1;
+}

@@ -5,6 +5,7 @@ import { drawKnight, KnightState } from './knight';
 import { drawBoard } from './renderBoard';
 import type { FloatTexts } from './feedback';
 import { caveBackdrop, drawPit, drawTorches } from './cave';
+import { blinkAlpha } from './survivalHud';
 
 export interface View {
   cam: Cam; // câmera global (centro em unidades de mundo + altura vista)
@@ -66,12 +67,19 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
   if (race) drawGemLines(ctx, match, toX, toY, p.gemHeight, p.islandWidth);
 
   // uma torre por jogador, cada uma na sua ilha
-  for (const pl of match.players) drawBoard(ctx, h, pl.board, toX, toY, ppu, view, fx, match.islandX(pl.index), match.theme);
+  const sv = match.survival;
+  for (const pl of match.players) {
+    // ilha pisca durante a invulnerabilidade
+    const islandAlpha = sv ? blinkAlpha(sv.states[pl.index].invuln, view.time) : 1;
+    drawBoard(ctx, h, pl.board, toX, toY, ppu, view, fx, match.islandX(pl.index), match.theme, islandAlpha);
+  }
 
   if (race) drawGemAndChannel(ctx, match, toX, toY, ppu, view.time, p.gemHeight);
 
   // cavaleiros por cima da nuvem/tempestade (eles não fazem parte da torre)
   for (const k of view.knights) drawKnight(ctx, k, toX, toY, ppu);
+
+  if (sv && match.state === 'playing') drawCountdowns(ctx, match, toX, toY, ppu);
 
   fx.drawDust(ctx, toX, toY, ppu);
   drawFloatTexts(ctx, view.texts, toX, toY, ppu);
@@ -89,6 +97,42 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
     ctx.fillStyle = '#ff2a2a';
     ctx.fillRect(0, 0, w, h);
     ctx.globalAlpha = 1;
+  }
+}
+
+let countFont = '';
+let countPx = 0;
+/** números grandes 3 · 2 · 1 sobre a ilha de quem terminou a pilha (fonte em cache: só muda com o zoom) */
+function drawCountdowns(ctx: CanvasRenderingContext2D, match: Match, toX: (x: number) => number, toY: (y: number) => number, ppu: number) {
+  const sv = match.survival!;
+  let set = false;
+  for (const pl of match.players) {
+    const st = sv.states[pl.index];
+    if (st.eliminated || st.countdown === null || st.countdown <= 0) continue;
+    if (!set) {
+      set = true;
+      const px = Math.max(24, Math.round(ppu * 3));
+      if (px !== countPx) { countPx = px; countFont = `bold ${px}px sans-serif`; }
+      ctx.font = countFont;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(4, countPx * 0.12);
+      ctx.strokeStyle = 'rgba(40,24,10,0.9)';
+      ctx.fillStyle = '#ffe27a';
+    }
+    const frac = st.countdown - Math.floor(st.countdown - 1e-9); // 1 → 0 dentro de cada segundo
+    ctx.globalAlpha = 0.55 + 0.45 * Math.min(1, frac);
+    const x = toX(match.islandX(pl.index));
+    const y = toY(Math.max(pl.board.towerTop, 0) + 6);
+    const n = String(Math.ceil(st.countdown));
+    ctx.strokeText(n, x, y);
+    ctx.fillText(n, x, y);
+  }
+  if (set) {
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
   }
 }
 

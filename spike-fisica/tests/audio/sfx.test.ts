@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { VoiceGate, Sfx } from '../../src/audio/sfx';
 import { RECIPES, type SfxName } from '../../src/audio/recipes';
 
-const ALL: SfxName[] = ['move', 'rotate', 'softDrop', 'land', 'hit', 'lost', 'crumble', 'spellReady', 'curseReady', 'castAir', 'castEarth', 'castWater', 'castFire', 'bubblePop', 'curseLightning', 'curseQuake', 'curseSoap', 'curseFireball', 'curseCloud', 'curseWeed', 'curseStorm', 'curseMeteor', 'explode', 'lifeGained', 'channel', 'victory', 'defeat', 'click'];
+const ALL: SfxName[] = ['move', 'rotate', 'softDrop', 'land', 'hit', 'lost', 'crumble', 'spellReady', 'curseReady', 'castAir', 'castEarth', 'castWater', 'castFire', 'bubblePop', 'curseLightning', 'curseQuake', 'curseSoap', 'curseFireball', 'curseCloud', 'curseWeed', 'curseStorm', 'curseMeteor', 'explode', 'lifeGained', 'lifeLost', 'countdownTick', 'channel', 'victory', 'defeat', 'click'];
 
 describe('VoiceGate', () => {
   it('an AI sound does not swallow the human one within minInterval, same priority still throttled', () => {

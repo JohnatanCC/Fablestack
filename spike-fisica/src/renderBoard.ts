@@ -22,6 +22,7 @@ export function drawBoard(
   fx: Effects,
   offsetX: number,
   theme: Theme = 'sky',
+  islandAlpha = 1,
 ) {
   const toX = (x: number) => toXg(x + offsetX);
 
@@ -39,9 +40,11 @@ export function drawBoard(
   // céu: terra com grama; caverna: plataforma de pedra com borda clara
   const cave = theme === 'cave';
   ctx.fillStyle = cave ? '#5d6068' : '#7b5a3c';
+  if (islandAlpha !== 1) ctx.globalAlpha = islandAlpha;
   ctx.fillRect(toX(-iw / 2), toY(0), iw * ppu, 2 * ppu);
   ctx.fillStyle = cave ? '#b4bac6' : '#5fae4e';
   ctx.fillRect(toX(-iw / 2), toY(0), iw * ppu, Math.max(2, ppu * 0.25));
+  if (islandAlpha !== 1) ctx.globalAlpha = 1;
 
   // ilhas flutuantes (Terra arcana)
   for (const fb of g.spells.floatIslands) {

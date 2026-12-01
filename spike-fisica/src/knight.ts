@@ -11,9 +11,44 @@ export interface KnightState {
   castColor: string;
   facing: 1 | -1; // 1 = olhando para a direita
   animal: Animal;
+  /** eliminado na Sobrevivência: desenhado em tons de cinza */
+  grey?: boolean;
+  /** opacidade (o pisca da invulnerabilidade alterna entre 1 e um valor baixo) */
+  alpha?: number;
 }
 
 export const CAST_TIME = 0.7;
+
+// cinza: só vale durante drawKnight (drawHead também desenha a cabeça nos cartões, sempre colorida)
+let greyOn = false;
+const greyCache = new Map<string, string>();
+/** versão em cinza de uma cor CSS (hex ou rgba), guardada em cache */
+export function greyOf(c: string): string {
+  let g = greyCache.get(c);
+  if (g === undefined) {
+    let r = 128, gr = 128, b = 128, a = 1;
+    const m = /^rgba?(([^)]*))$/.exec(c);
+    if (m) {
+      const p = m[1].split(',').map(Number);
+      [r, gr, b] = p;
+      if (p.length > 3) a = p[3];
+    } else if (/^#[0-9a-f]{6}$/i.test(c)) {
+      const n = parseInt(c.slice(1), 16);
+      r = (n >> 16) & 255; gr = (n >> 8) & 255; b = n & 255;
+    } else if (/^#[0-9a-f]{3}$/i.test(c)) {
+      r = parseInt(c[1] + c[1], 16); gr = parseInt(c[2] + c[2], 16); b = parseInt(c[3] + c[3], 16);
+    }
+    const l = Math.round(0.3 * r + 0.59 * gr + 0.11 * b);
+    // um pouco mais escuro e apagado que o original
+    const v = Math.round(l * 0.8 + 20);
+    g = `rgba(${v},${v},${v},${a})`;
+    greyCache.set(c, g);
+  }
+  return g;
+}
+function col<T extends string | CanvasGradient | CanvasPattern>(c: T): T {
+  return greyOn && typeof c === 'string' ? (greyOf(c) as T) : c;
+}
 
 /** ponta da espada em coordenadas de mundo (de onde saem as magias) */
 export function swordTip(k: KnightState) {
@@ -50,7 +85,9 @@ export function drawKnight(
 ) {
   const u = ppu; // 1 bloco
   const by = bob(k);
+  greyOn = !!k.grey;
   ctx.save();
+  if (k.alpha !== undefined && k.alpha !== 1) ctx.globalAlpha = k.alpha;
   ctx.translate(toX(k.x), toY(k.y + by));
   ctx.scale(k.facing, 1);
   const lw = Math.max(1, u * 0.06);
@@ -62,8 +99,8 @@ export function drawKnight(
   const glow = casting ? Math.sin((1 - k.castT / CAST_TIME) * Math.PI) : 0;
 
   // capa
-  ctx.fillStyle = '#c2413b';
-  ctx.strokeStyle = outline;
+  ctx.fillStyle = col('#c2413b');
+  ctx.strokeStyle = col(outline);
   ctx.lineWidth = lw;
   ctx.beginPath();
   ctx.moveTo(-0.35 * u, -1.35 * u);
@@ -76,28 +113,28 @@ export function drawKnight(
 
   // corpo de armadura
   const armor = ctx.createLinearGradient(-0.45 * u, 0, 0.45 * u, 0);
-  armor.addColorStop(0, '#9aa6b8');
-  armor.addColorStop(0.5, '#e3e9f2');
-  armor.addColorStop(1, '#a9b4c5');
-  ctx.fillStyle = armor;
+  armor.addColorStop(0, col('#9aa6b8'));
+  armor.addColorStop(0.5, col('#e3e9f2'));
+  armor.addColorStop(1, col('#a9b4c5'));
+  ctx.fillStyle = col(armor);
   roundRect(ctx, -0.42 * u, -1.4 * u, 0.84 * u, 1.05 * u, 0.22 * u);
   ctx.fill();
   ctx.stroke();
   // cinto e emblema
-  ctx.fillStyle = '#6b4226';
+  ctx.fillStyle = col('#6b4226');
   ctx.fillRect(-0.42 * u, -0.72 * u, 0.84 * u, 0.12 * u);
-  ctx.fillStyle = '#e0303a';
+  ctx.fillStyle = col('#e0303a');
   ctx.beginPath();
   ctx.arc(0, -1.05 * u, 0.09 * u, 0, Math.PI * 2);
   ctx.fill();
 
   // nuvem roxa (por cima das pernas)
   const puffs: [number, number, number][] = [[-0.75, -0.05, 0.42], [-0.25, 0.08, 0.5], [0.3, 0.05, 0.48], [0.8, -0.05, 0.4]];
-  ctx.fillStyle = '#6a4bb0';
+  ctx.fillStyle = col('#6a4bb0');
   for (const [x, y, r] of puffs) circle(ctx, x * u, (-y + 0.12) * u, r * u);
-  ctx.fillStyle = '#9a78e0';
+  ctx.fillStyle = col('#9a78e0');
   for (const [x, y, r] of puffs) circle(ctx, x * u, -y * u, r * u * 0.92);
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.fillStyle = col('rgba(255,255,255,0.35)');
   for (const [x, y, r] of puffs) circle(ctx, (x - 0.1) * u, (-y - 0.15) * u, r * u * 0.35);
 
   // cabeça do bicho com elmo
@@ -109,14 +146,14 @@ export function drawKnight(
   ctx.translate(0.5 * u, -1.05 * u);
   ctx.rotate(-a);
   ctx.lineWidth = lw;
-  ctx.strokeStyle = outline;
+  ctx.strokeStyle = col(outline);
   // aura da magia
   if (casting) {
-    ctx.fillStyle = withAlpha(k.castColor, 0.35 * glow);
+    ctx.fillStyle = col(withAlpha(k.castColor, 0.35 * glow));
     circle(ctx, 0.9 * u, 0, (0.6 + glow * 0.4) * u);
   }
   // lâmina
-  ctx.fillStyle = '#eef3fa';
+  ctx.fillStyle = col('#eef3fa');
   ctx.beginPath();
   ctx.moveTo(0.2 * u, -0.07 * u);
   ctx.lineTo(1.35 * u, -0.07 * u);
@@ -127,26 +164,27 @@ export function drawKnight(
   ctx.fill();
   ctx.stroke();
   // guarda dourada
-  ctx.fillStyle = '#e8b931';
+  ctx.fillStyle = col('#e8b931');
   roundRect(ctx, 0.12 * u, -0.22 * u, 0.1 * u, 0.44 * u, 0.04 * u);
   ctx.fill();
   ctx.stroke();
   // cabo
-  ctx.fillStyle = '#6b4226';
+  ctx.fillStyle = col('#6b4226');
   ctx.fillRect(-0.12 * u, -0.05 * u, 0.24 * u, 0.1 * u);
   // joia vermelha na base (brilha na cor da magia ao lançar)
-  ctx.fillStyle = casting ? k.castColor : '#e0303a';
+  ctx.fillStyle = col(casting ? k.castColor : '#e0303a');
   circle(ctx, -0.16 * u, 0, (0.1 + glow * 0.05) * u);
   ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.fillStyle = col('rgba(255,255,255,0.7)');
   circle(ctx, -0.18 * u, -0.03 * u, 0.03 * u);
   // patinha segurando
-  ctx.fillStyle = furColor(k.animal);
+  ctx.fillStyle = col(furColor(k.animal));
   circle(ctx, 0.0, 0, 0.12 * u);
   ctx.stroke();
   ctx.restore();
 
   ctx.restore();
+  greyOn = false;
 }
 
 function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
@@ -206,8 +244,8 @@ export function drawHead(ctx: CanvasRenderingContext2D, animal: Animal, cx: numb
   ctx.lineCap = 'round';
   ctx.lineWidth = lw;
   const hy = 0;
-  ctx.fillStyle = look.fur;
-  ctx.strokeStyle = outline;
+  ctx.fillStyle = col(look.fur);
+  ctx.strokeStyle = col(outline);
   // orelhas
   for (const s of [-1, 1]) {
     if (look.ears === 'pointed') {
@@ -218,7 +256,7 @@ export function drawHead(ctx: CanvasRenderingContext2D, animal: Animal, cx: numb
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = look.inner;
+      ctx.fillStyle = col(look.inner);
       ctx.beginPath();
       ctx.moveTo(s * 0.26 * u, hy - 0.4 * u);
       ctx.lineTo(s * 0.41 * u, hy - 0.6 * u);
@@ -234,14 +272,14 @@ export function drawHead(ctx: CanvasRenderingContext2D, animal: Animal, cx: numb
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = look.inner;
+      ctx.fillStyle = col(look.inner);
       ctx.beginPath();
       ctx.moveTo(s * 0.24 * u, hy - 0.38 * u);
       ctx.lineTo(s * 0.39 * u, hy - 0.74 * u);
       ctx.lineTo(s * 0.44 * u, hy - 0.28 * u);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = outline;
+      ctx.fillStyle = col(outline);
       ctx.beginPath();
       ctx.moveTo(s * 0.33 * u, hy - 0.75 * u);
       ctx.lineTo(s * 0.4 * u, hy - 0.92 * u);
@@ -254,7 +292,7 @@ export function drawHead(ctx: CanvasRenderingContext2D, animal: Animal, cx: numb
       ctx.ellipse(s * 0.2 * u, hy - 0.85 * u, 0.13 * u, 0.5 * u, s * 0.18, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = look.inner;
+      ctx.fillStyle = col(look.inner);
       ctx.beginPath();
       ctx.ellipse(s * 0.2 * u, hy - 0.85 * u, 0.06 * u, 0.36 * u, s * 0.18, 0, Math.PI * 2);
       ctx.fill();
@@ -264,10 +302,10 @@ export function drawHead(ctx: CanvasRenderingContext2D, animal: Animal, cx: numb
       ctx.arc(s * 0.36 * u, hy - 0.34 * u, 0.17 * u, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = look.inner;
+      ctx.fillStyle = col(look.inner);
       circle(ctx, s * 0.36 * u, hy - 0.34 * u, 0.09 * u);
     }
-    ctx.fillStyle = look.fur;
+    ctx.fillStyle = col(look.fur);
   }
   ctx.beginPath();
   ctx.ellipse(0, hy, 0.5 * u, 0.44 * u, 0, 0, Math.PI * 2);
@@ -275,34 +313,34 @@ export function drawHead(ctx: CanvasRenderingContext2D, animal: Animal, cx: numb
   ctx.stroke();
   // focinho claro (raposa e urso)
   if (look.muzzle) {
-    ctx.fillStyle = look.muzzle;
+    ctx.fillStyle = col(look.muzzle);
     ctx.beginPath();
     ctx.ellipse(0.24 * u, hy + 0.2 * u, 0.24 * u, 0.17 * u, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   // elmo (faixa de metal na testa) com pluma
-  ctx.fillStyle = '#cfd7e3';
+  ctx.fillStyle = col('#cfd7e3');
   ctx.beginPath();
   ctx.ellipse(0, hy - 0.12 * u, 0.5 * u, 0.33 * u, 0, Math.PI, Math.PI * 2);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = '#c2413b';
+  ctx.fillStyle = col('#c2413b');
   ctx.beginPath();
   ctx.ellipse(-0.05 * u, hy - 0.5 * u, 0.1 * u, 0.22 * u, -0.4, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
   // rosto
-  ctx.fillStyle = outline;
+  ctx.fillStyle = col(outline);
   circle(ctx, 0.07 * u, hy + 0.05 * u, 0.07 * u);
   circle(ctx, 0.3 * u, hy + 0.05 * u, 0.07 * u);
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = col('#fff');
   circle(ctx, 0.09 * u, hy + 0.03 * u, 0.025 * u);
   circle(ctx, 0.32 * u, hy + 0.03 * u, 0.025 * u);
-  ctx.fillStyle = look.nose;
+  ctx.fillStyle = col(look.nose);
   circle(ctx, 0.19 * u, hy + 0.15 * u, 0.04 * u);
   if (look.whiskers) {
-    ctx.strokeStyle = outline;
+    ctx.strokeStyle = col(outline);
     ctx.lineWidth = lw * 0.6;
     for (const dy of [0.16, 0.22]) {
       ctx.beginPath();

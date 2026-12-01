@@ -105,7 +105,7 @@ canvas.pixel { image-rendering: pixelated; }
 
 /* ---------- barra de progresso da corrida ---------- */
 #racebar { position: fixed; right: 14px; top: 62px; bottom: 24px; width: 34px; z-index: 1; pointer-events: none; }
-#racebar.hidden, #end-screen.hidden { display: none; }
+#racebar.hidden, #end-screen.hidden, #survival-hud.hidden { display: none; }
 #racebar .gem { position: absolute; left: 50%; top: -4px; width: 18px; height: 18px; margin-left: -9px; rotate: 45deg; border-radius: 3px;
   background: linear-gradient(135deg, #e8fbff, #3cc6f0); box-shadow: 0 0 10px 2px rgba(120,220,255,.7); }
 #racebar .track { position: absolute; left: 50%; top: 22px; bottom: 0; width: 6px; margin-left: -3px; border-radius: 3px; background: rgba(20,15,40,.65); border: 1px solid rgba(255,255,255,.25); }
@@ -119,3 +119,21 @@ canvas.pixel { image-rendering: pixelated; }
 #end-screen h2 { margin: 0 0 6px; font-size: 32px; }
 #end-screen p { margin: 0 0 16px; opacity: .8; }
 #end-screen button { padding: 10px 22px; border: 0; border-radius: 8px; background: #8a6be0; color: #fff; font-size: 16px; cursor: pointer; }
+
+/* ---------- interface da Sobrevivência ---------- */
+#survival-hud { position: fixed; top: 8px; left: 0; right: 0; z-index: 1; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.sv-clock { min-width: 84px; text-align: center; padding: 4px 16px; border-radius: 10px; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums;
+  background: rgba(20,15,40,.7); border: 2px solid rgba(255,255,255,.25); }
+.sv-clock.warn { animation: sv-warn .5s steps(1, end) infinite; }
+@keyframes sv-warn { 0% { color: #ff5a5a; border-color: #ff5a5a; } 50% { color: #fff; border-color: rgba(255,255,255,.25); } }
+.sv-cards { display: flex; gap: 8px; align-items: flex-start; }
+.sv-card { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border-radius: 10px; background: rgba(20,15,40,.65); border: 2px solid transparent; }
+.sv-card.me { padding: 6px 14px 6px 8px; border-color: #ffd75a; background: rgba(40,28,70,.8); }
+.sv-card.out { opacity: .45; filter: grayscale(1); }
+.sv-hearts { color: #ff5a78; font-size: 16px; letter-spacing: 1px; line-height: 1.1; }
+.sv-card.me .sv-hearts { font-size: 24px; }
+.sv-hearts.pop { animation: sv-pop .35s ease-out; }
+@keyframes sv-pop { 0% { transform: scale(1.5); color: #fff; } 100% { transform: scale(1); } }
+.sv-line { font-size: 11px; opacity: .85; white-space: nowrap; }
+.sv-card.me .sv-line { font-size: 13px; }
+@media (max-width: 700px) { .sv-line { font-size: 9px; } .sv-card.me .sv-line { font-size: 10px; } .sv-cards { gap: 4px; } .sv-card { padding: 2px 6px 2px 3px; } }
