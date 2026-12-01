@@ -114,16 +114,15 @@ function hash(i: number) {
 
 /** azul dos patamares distantes */
 const FAR: [number, number, number] = [80, 102, 210];
-const TERRACE_FADE = 150;
 const RANGE_FADE = 260;
 /**
  * serras do fundo, da mais distante para a mais próxima:
  * [ampliação, desfoque (px), cor, força da tinta, parallax, base (blocos acima do buraco), deslocamento]
  */
 const RANGES: [number, number, [number, number, number], number, number, number, number][] = [
-  [4.2, 2.2, [124, 164, 244], 0.94, 0.14, -1.5, 0],
-  [3.1, 1.4, [100, 134, 236], 0.9, 0.22, -1.6, 420],
-  [2.2, 0.7, [78, 100, 216], 0.84, 0.32, -1.7, 150],
+  [3, 2, [124, 164, 244], 0.94, 0.14, -1.5, 0],
+  [2.3, 1.3, [100, 134, 236], 0.9, 0.22, -1.6, 420],
+  [1.7, 0.6, [78, 100, 216], 0.84, 0.32, -1.7, 150],
 ];
 /** patamar: a serra em cima e, embaixo dela, a rocha se desfazendo na névoa da parede */
 function terrace(ridge: HTMLCanvasElement, col: [number, number, number], fadeH: number): HTMLCanvasElement {
@@ -172,8 +171,6 @@ interface Built {
   moon: HTMLCanvasElement;
   smoke: HTMLCanvasElement[];
   rim: HTMLCanvasElement;
-  far: HTMLCanvasElement;
-  tusksFar: HTMLCanvasElement[];
   fossils: HTMLCanvasElement[];
   ridge: HTMLCanvasElement;
   tusksBack: HTMLCanvasElement[];
@@ -202,12 +199,11 @@ function build(): Built {
     moon: buildMoon(),
     smoke: [layer(g('cenario/nuvem-longa'), 0.72, [58, 70, 140]), layer(g('cenario/nuvem-g1'), 0.8, [44, 54, 120])],
     rim: layer(g('caverna/estacas'), 0.9, [71, 92, 200], 2),
-    far: terrace(layer(g('caverna/estacas'), 0.86, FAR, 1.5), FAR, TERRACE_FADE),
-    tusksFar: tusks.map((t) => layer(t, 0.74, FAR)),
+    // fósseis presos à parede do fundo: grandes, na cor da névoa, levemente fora de foco
     fossils: [
-      layer(g('caverna/fossil-cranio'), 0.72, WALL, 2.5, 1.2),
-      layer(g('caverna/fossil-espinha'), 0.76, WALL, 2.5, 1.2),
-      layer(g('caverna/fossil-garra'), 0.74, WALL, 2.5, 1.2),
+      layer(g('caverna/fossil-cranio'), 0.76, FOSSIL, 3.4, 0.9),
+      layer(g('caverna/fossil-espinha'), 0.78, FOSSIL, 3.4, 0.9),
+      layer(g('caverna/fossil-garra'), 0.77, FOSSIL, 3, 0.9),
     ],
     ridge: layer(g('caverna/estacas'), 0.5, [58, 56, 170], 1.5),
     tusksBack: tusks.map((t) => layer(t, 0.55, WALL, 1.5)),
@@ -262,16 +258,28 @@ function scatter(ctx: CanvasRenderingContext2D, v: SceneView, src: HTMLCanvasEle
   }
 }
 
-/** [fóssil, período (blocos), fase, base (blocos acima do buraco), parallax] */
-const FOSSILS: [number, number, number, number, number][] = [
-  [0, 64, 9, 5, 0.22],
-  [1, 58, -15, 1.5, 0.26],
-  [2, 72, 30, 0.5, 0.3],
-  [1, 80, 34, 17, 0.2],
-  [0, 96, -38, 24, 0.18],
+/** cor dos fósseis na parede (osso visto através da névoa azul) */
+const FOSSIL: [number, number, number] = [106, 124, 222];
+/**
+ * A parede do fundo é um só plano: tudo que está preso nela anda com o mesmo parallax, nos dois eixos,
+ * para nada parecer solto. Com esse parallax a parede só desliza ~0,3 bloco por bloco de subida, então
+ * a composição inteira (do chão ao topo) cabe em uns 35 blocos de parede.
+ */
+const WALL_F = 0.3;
+/** largura (blocos) até a composição da parede se repetir: maior que a tela mais larga */
+const WALL_PERIOD = 120;
+/** fósseis na parede: [fóssil, x (blocos), base (blocos acima do buraco)] */
+const FOSSILS: [number, number, number][] = [
+  [1, -4, 1.5], // espinha em arco atrás das torres
+  [0, 13, 10], // crânio de dragão, no alto à direita
+  [2, -19, 9], // garra, no alto à esquerda
+  [1, 22, 21],
+  [0, -22, 25],
+  [2, 6, 31],
+  [1, -50, 14],
+  [0, 52, 22],
+  [2, 44, 4],
 ];
-/** patamares de pedra distantes pela altura da caverna: [altura acima do buraco, parallax, deslocamento] */
-const TERRACES: [number, number, number][] = [[10, 0.34, 60], [19, 0.28, 210], [27, 0.24, 130]];
 /** [presa, período, fase, parallax] */
 const TUSKS_BACK: [number, number, number][] = [[0, 13, 2], [1, 17, 8], [2, 11, -3]];
 const TUSKS_FRONT: [number, number, number][] = [[1, 19, 5], [0, 23, -8], [2, 29, 12]];
@@ -300,7 +308,7 @@ function drawBats(ctx: CanvasRenderingContext2D, v: SceneView, edge: number) {
 function range(ctx: CanvasRenderingContext2D, v: SceneView, b: Built, i: number, k: number) {
   const src = b.ranges[i];
   const f = RANGES[i][4];
-  const base = py(v, PIT_Y + RANGES[i][5], f) + RANGE_FADE * k;
+  const base = pyGround(v, PIT_Y + RANGES[i][5], f) + RANGE_FADE * k;
   if (base < 0 || base - src.height * k > v.h) return;
   // sem a margem transparente que o desfoque deixa nas laterais, para as cópias emendarem
   const m = Math.ceil(RANGES[i][1] * 2) + 2;
@@ -351,28 +359,17 @@ export function drawCaveBack(ctx: CanvasRenderingContext2D, v: SceneView): boole
     ctx.rect(0, edge, v.w, v.h - edge);
     ctx.clip();
   }
-  range(ctx, v, b, 0, k);
-  for (let i = 0; i < 3; i++) scatter(ctx, v, b.tusksHuge[i], 31 + i * 9, i * 13 - 7, py(v, PIT_Y - 1, 0.18), 0.18);
-  for (const [i, period, phase, Y, f] of FOSSILS) {
-    const base = py(v, PIT_Y + Y, f);
-    if (insideCave(base, edge)) scatter(ctx, v, b.fossils[i], period, phase, base, f);
+  for (const [i, X, Y] of FOSSILS) {
+    const base = py(v, PIT_Y + Y, WALL_F);
+    if (insideCave(base, edge)) scatter(ctx, v, b.fossils[i], WALL_PERIOD, X, base, WALL_F);
   }
-  range(ctx, v, b, 1, k);
-  range(ctx, v, b, 2, k);
   if (clip) ctx.restore();
 
-  // patamares distantes com presas, para a caverna não ficar vazia quando a torre sobe
-  for (let t = 0; t < TERRACES.length; t++) {
-    const [Y, f, extra] = TERRACES[t];
-    const base = py(v, PIT_Y + Y, f);
-    const top = base - (b.far.height - TERRACE_FADE) * k;
-    if (base < -8 * v.ppu || top > v.h || base < edge + 2 * v.ppu) {
-      // fora da tela, ou já do lado de fora da caverna
-    } else {
-      for (let i = 0; i < 3; i++) scatter(ctx, v, b.tusksFar[(i + t) % 3], 14 + i * 5 + t * 3, i * 6 - t * 4, base - 1.2 * v.ppu, f);
-      tileRow(ctx, v, b.far, 0, b.far.width, b.far.height, base + TERRACE_FADE * k, f, extra);
-    }
-  }
+  // serras e presas enormes ao longe, apoiadas no chão do abismo (descem com ele quando a torre sobe)
+  range(ctx, v, b, 0, k);
+  for (let i = 0; i < 3; i++) scatter(ctx, v, b.tusksHuge[i], 31 + i * 9, i * 13 - 7, pyGround(v, PIT_Y - 1, 0.18), 0.18);
+  range(ctx, v, b, 1, k);
+  range(ctx, v, b, 2, k);
 
   // serra de pedra e presas de trás
   ctx.imageSmoothingEnabled = k < 1;
