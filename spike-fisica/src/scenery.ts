@@ -85,6 +85,8 @@ const STRIP_STEP = 10 / PX;
 const SEA_BACK_F = 0.4;
 /** quanto a base das montanhas e morros afunda atrás da primeira faixa do mar (blocos) */
 const SINK = 0.3;
+/** subida da câmera (blocos) em que o parallax do mar e das montanhas para de crescer */
+const GROUND_RISE = 2.5;
 /** ondas desfocadas bem perto da câmera: topo (blocos) e parallax (> 1: passam mais rápido que o mundo) */
 const NEAR_Y = -2.7;
 const NEAR_F = 1.4;
@@ -95,13 +97,18 @@ const ISLE_FX = 0.5;
 const SKY_ISLE_X = 3.5;
 const SKY_ISLE_Y = 14.5;
 const SKY_ISLE_F = 0.55;
-/** cachoeira: cai da borda direita da ilha das árvores (px do sprite da ilha) */
-const FALL_X = 146;
-const FALL_Y = 93;
+/** cachoeira: cai pela frente da ilha das árvores, no vão entre a árvore roxa e a turquesa (px do sprite da ilha) */
+const FALL_X = 131;
+const FALL_Y = 79;
 const FALL_W = 22;
-const FALL_TILE = 32;
+const FALL_TILE = 64;
 const FALL_LEN = 150;
-const RAINBOW_R = 44;
+/** arco-íris da ilha: raio e centro (px do sprite da ilha); os pés ficam na grama, um de cada lado */
+const RAINBOW_R = 74;
+/** altura do arco: mais alto que largo, para passar por cima das copas */
+const RAINBOW_H = 104;
+const RAINBOW_CX = 94;
+const RAINBOW_BASE = 82;
 /** altura (blocos acima do repouso) em que o céu chega ao tom mais escuro */
 const SKY_DARK_AT = 30;
 const SPRITE_FRAMES = 9; // pássaro e borboleta
@@ -142,18 +149,18 @@ interface Built {
 }
 let built: Built | null = null;
 
-/** arco-íris em faixas de 2 px, na resolução do sprite */
+/** arco-íris em faixas de 3 px, na resolução do sprite */
 function buildRainbow(): HTMLCanvasElement {
-  const R = RAINBOW_R;
+  const R = RAINBOW_R, RH = RAINBOW_H;
   const c = document.createElement('canvas');
   c.width = R * 2;
-  c.height = R;
+  c.height = RH;
   const g = c.getContext('2d')!;
   const bands = ['#ff6b8a', '#ff8a3a', '#ffe27a', '#9be06a', '#5fd0d0', '#a58fe0'];
-  for (let y = 0; y < R; y++) for (let x = 0; x < R * 2; x++) {
-    const d = Math.hypot(x + 0.5 - R, y + 0.5 - R);
-    const band = Math.floor((R - d) / 2);
-    if (d > R || band >= bands.length) continue;
+  for (let y = 0; y < RH; y++) for (let x = 0; x < R * 2; x++) {
+    const d = Math.hypot((x + 0.5 - R) / R, (y + 0.5 - RH) / RH); // elipse: 1 = borda de fora
+    const band = Math.floor(((1 - d) * R) / 3);
+    if (d > 1 || band >= bands.length) continue;
     g.fillStyle = bands[band];
     g.fillRect(x, y, 1, 1);
   }
@@ -248,9 +255,18 @@ export interface SceneView {
   refY: number;
 }
 
-/** y de tela de um ponto Y (blocos) numa camada com parallax f */
+/** y de tela de um ponto Y (blocos) numa camada com parallax f (céu: nuvens, ilhas flutuantes, sol) */
 function py(v: SceneView, Y: number, f: number) {
   return v.toY(Y + (v.cam.y - v.refY) * (1 - f));
+}
+
+/**
+ * Igual a py, para o que fica apoiado no mar (faixas, montanhas, morros): o parallax só vale nos
+ * primeiros GROUND_RISE blocos de subida da câmera. Depois disso a camada anda junto com o mundo,
+ * então o horizonte nunca sobe mais que GROUND_RISE * (1 - f) e o mar não cobre as ilhas.
+ */
+function pyGround(v: SceneView, Y: number, f: number) {
+  return v.toY(Y + Math.min(v.cam.y - v.refY, GROUND_RISE) * (1 - f));
 }
 
 /** repete uma imagem na horizontal pela tela toda; base = y de tela da borda de baixo */
@@ -279,16 +295,16 @@ function scatter(ctx: CanvasRenderingContext2D, v: SceneView, src: HTMLCanvasEle
 /** topo (blocos) e parallax da faixa i; i >= STRIPS são as faixas fundas */
 function stripGeom(v: SceneView, i: number): [number, number] {
   const wob = (Math.sin(v.time * Math.PI + i * 0.8) * 1.2) / PX;
-  if (i < STRIPS) return [HORIZON_Y - i * STRIP_STEP + wob, SEA_BACK_F + ((1 - SEA_BACK_F) * i) / (STRIPS - 1)];
+  if (i < STRIPS) return [HORIZON_Y - i * STRIP_STEP + wob, Math.min(1, SEA_BACK_F + ((1 - SEA_BACK_F) * i) / (STRIPS - FRONT))];
   const j = i - STRIPS + 1;
-  return [HORIZON_Y - (STRIPS - 1) * STRIP_STEP - j * 0.6 + wob, 1 + 0.1 * j];
+  return [HORIZON_Y - (STRIPS - 1) * STRIP_STEP - j * 0.6 + wob, 1];
 }
 
 function strip(ctx: CanvasRenderingContext2D, v: SceneView, i: number) {
   const b = built!;
   const k = v.ppu / PX;
   const [top, f] = stripGeom(v, i);
-  const y = py(v, top, f);
+  const y = pyGround(v, top, f);
   const frame = (Math.floor(v.time / 0.2) + i * 2) % WATER_FRAMES;
   const dx = Math.sin(v.time * Math.PI + i * 1.3) * 3 + i * 17;
   tileRow(ctx, v, b.water[i], frame * WATER_W, WATER_W, WATER_H, y + WATER_H * k, f, dx);
@@ -318,7 +334,7 @@ function drawGlints(ctx: CanvasRenderingContext2D, v: SceneView) {
     const [top, f] = stripGeom(v, i);
     const spread = (1.5 + i * 0.9) * v.ppu; // o reflexo abre em leque na direção da câmera
     ctx.globalAlpha = a * 0.85;
-    ctx.fillRect(Math.round(sx + (hash(g) - 0.5) * 2 * spread), Math.round(py(v, top, f) + (10 + hash(g + 9) * 6) * k), 3 * u, u);
+    ctx.fillRect(Math.round(sx + (hash(g) - 0.5) * 2 * spread), Math.round(pyGround(v, top, f) + (10 + hash(g + 9) * 6) * k), 3 * u, u);
   }
   ctx.globalAlpha = 1;
 }
@@ -342,15 +358,15 @@ function drawIsles(ctx: CanvasRenderingContext2D, v: SceneView) {
   }
 }
 
-/** ilha das árvores coloridas: flutua devagar; da borda cai a cachoeira, que vira névoa e arco-íris */
+/** ilha das árvores coloridas: flutua devagar; um arco-íris nasce da grama e passa por trás das árvores; da borda cai a cachoeira, que some em névoa */
 function drawSkyIsland(ctx: CanvasRenderingContext2D, v: SceneView) {
   const b = built!;
   const k = v.ppu / PX;
   const im = b.skyIsle;
   const x = isleX(v, SKY_ISLE_X, im.width);
-  if (x > v.w + 400 * k || x + (im.width + RAINBOW_R * 2) * k < 0) return;
+  if (x > v.w + 400 * k || x + im.width * k < 0) return;
   const y = Math.floor(py(v, HORIZON_Y + SKY_ISLE_Y, SKY_ISLE_F) + Math.round(Math.sin(v.time * 0.9) * 2) * k);
-  if (y > v.h || y + (FALL_Y + FALL_LEN) * k < 0) return;
+  if (y > v.h + RAINBOW_H * k || y + (FALL_Y + FALL_LEN) * k < 0) return;
   // cachoeira: textura descendo em loop, apagada em degraus
   const fg = b.fall.getContext('2d')!;
   fg.globalCompositeOperation = 'source-over';
@@ -363,9 +379,9 @@ function drawSkyIsland(ctx: CanvasRenderingContext2D, v: SceneView) {
   fg.fillRect(0, 0, FALL_W, FALL_LEN);
   const fx = x + FALL_X * k, fy = y + FALL_Y * k;
   const fbot = fy + FALL_LEN * k;
-  // arco-íris na névoa: um pé na cachoeira, o arco abre para fora da ilha
-  ctx.globalAlpha = 0.5 + 0.08 * Math.sin(v.time * 1.7);
-  ctx.drawImage(b.rainbow, fx + (FALL_W / 2 - 3) * k, fbot - (RAINBOW_R + 22) * k, RAINBOW_R * 2 * k, RAINBOW_R * k);
+  // arco-íris da própria ilha, atrás das árvores: os dois pés na grama
+  ctx.globalAlpha = 0.72 + 0.08 * Math.sin(v.time * 1.7);
+  ctx.drawImage(b.rainbow, x + (RAINBOW_CX - RAINBOW_R) * k, y + (RAINBOW_BASE - RAINBOW_H) * k, RAINBOW_R * 2 * k, RAINBOW_H * k);
   ctx.globalAlpha = 1;
   ctx.drawImage(im, x, y, im.width * k, im.height * k);
   // a água passa por cima da borda da ilha
@@ -430,7 +446,7 @@ function drawButterflies(ctx: CanvasRenderingContext2D, v: SceneView) {
   const sheet = img.get('borboleta')!;
   const size = v.ppu * 0.5;
   const t = v.time;
-  const base = py(v, HORIZON_Y - SINK + 1.6, SEA_BACK_F);
+  const base = pyGround(v, HORIZON_Y - SINK + 1.6, SEA_BACK_F);
   const isleCx = v.w / 2 + (SKY_ISLE_X - v.cam.x * ISLE_FX) * v.ppu;
   const isleY = py(v, HORIZON_Y + SKY_ISLE_Y, SKY_ISLE_F) + 2.2 * v.ppu;
   const anchors: [number, number][] = [
@@ -473,7 +489,7 @@ export function drawSceneryBack(ctx: CanvasRenderingContext2D, v: SceneView): bo
     }
   }
   // brilho quente logo acima do horizonte e sol
-  const hy = py(v, HORIZON_Y - SINK, SEA_BACK_F);
+  const hy = pyGround(v, HORIZON_Y - SINK, SEA_BACK_F);
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(b.glow, 0, hy - 9 * v.ppu, v.w, 9 * v.ppu);
   ctx.imageSmoothingEnabled = k < 1;
@@ -528,7 +544,7 @@ export function drawSceneryFront(ctx: CanvasRenderingContext2D, v: SceneView) {
   ctx.imageSmoothingQuality = 'high';
   for (let i = STRIPS - FRONT; i < STRIPS + DEEP_STRIPS; i++) strip(ctx, v, i);
   // ondas grandes e desfocadas em primeiro plano (fora de foco, como algo perto da lente)
-  const top = py(v, NEAR_Y + Math.sin(v.time * 1.3) * 0.08, NEAR_F);
+  const top = pyGround(v, NEAR_Y + Math.sin(v.time * 1.3) * 0.08, NEAR_F);
   if (top < v.h) {
     ctx.imageSmoothingEnabled = true;
     const frame = Math.floor(v.time / 0.25) % WATER_FRAMES;

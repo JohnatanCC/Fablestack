@@ -31,8 +31,9 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
   const toY = (y: number) => h / 2 - (y + fx.shakeY - cam.y) * ppu;
 
   const cave = match.theme === 'cave';
-  // cenário do céu em pixel art (camadas com parallax); refY = câmera em repouso no início da partida
-  const scene: SceneView = { w, h, cam, ppu, toY, time: view.time, refY: p.viewHeight * 0.3 };
+  // cenário do céu em pixel art (camadas com parallax); refY = altura da câmera em repouso para o
+  // zoom atual (com mais jogadores a câmera afasta e o repouso fica mais alto)
+  const scene: SceneView = { w, h, cam, ppu, toY, time: view.time, refY: cam.viewHeight * 0.3 };
   let sprites = false;
   if (cave) {
     // caverna: fundo em cache (gradiente + estalactites) e tochas/cristais com brilho em sprite
