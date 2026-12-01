@@ -35,13 +35,13 @@ export function beamCells(x0: number, y0: number, x1: number, y1: number, cell: 
 
 interface Palette { edge: string; body: string; core: string; accent: string; thick: number }
 const PALETTE: Record<BeamKind, Palette> = {
-  fire: { edge: '#8a1e0a', body: '#ff7a2a', core: '#ffe27a', accent: '#ffb84a', thick: 6 },
-  water: { edge: '#16408a', body: '#4aa8ff', core: '#d6f0ff', accent: '#a9d4f5', thick: 5 },
-  air: { edge: '#5a8fb0', body: '#bfeaff', core: '#ffffff', accent: '#ffffff', thick: 4 },
-  earth: { edge: '#3f5a1a', body: '#9ccc4f', core: '#eaffc0', accent: '#8a5a2a', thick: 6 },
-  life: { edge: '#1f7a3a', body: '#4ee07a', core: '#eaffe8', accent: '#ffffff', thick: 5 },
-  arcane: { edge: '#4a1f8a', body: '#c07bff', core: '#f4e8ff', accent: '#ffe27a', thick: 8 },
-  curse: { edge: '#2a0a12', body: '#d6304a', core: '#120408', accent: '#ff6b8a', thick: 4 },
+  fire: { edge: '#8a1e0a', body: '#ff7a2a', core: '#ffe27a', accent: '#ffb84a', thick: 14 },
+  water: { edge: '#16408a', body: '#4aa8ff', core: '#d6f0ff', accent: '#a9d4f5', thick: 12 },
+  air: { edge: '#5a8fb0', body: '#bfeaff', core: '#ffffff', accent: '#ffffff', thick: 11 },
+  earth: { edge: '#3f5a1a', body: '#9ccc4f', core: '#eaffc0', accent: '#8a5a2a', thick: 14 },
+  life: { edge: '#1f7a3a', body: '#4ee07a', core: '#eaffe8', accent: '#ffffff', thick: 12 },
+  arcane: { edge: '#4a1f8a', body: '#c07bff', core: '#f4e8ff', accent: '#ffe27a', thick: 18 },
+  curse: { edge: '#2a0a12', body: '#d6304a', core: '#120408', accent: '#ff6b8a', thick: 10 },
 };
 
 interface Beam { x0: number; y0: number; x1: number; y1: number; kind: BeamKind; age: number; seed: number }
@@ -127,7 +127,8 @@ export class Beams {
     const offsetAt = (i: number) => {
       switch (b.kind) {
         case 'water': return Math.round(Math.sin(i * 0.35 - time * 14)) * 2 * px;
-        case 'curse': return (((Math.floor(i / 4) + zig) % 2) * 2 - 1) * 3 * px * (i > 0 && i < cells.length - 1 ? 1 : 0);
+        // raio: onda em triângulo (amplitude de 4 px de sprite) que troca de fase a cada 0,05 s
+        case 'curse': return (i > 0 && i < cells.length - 1 ? Math.abs(((i + zig * 3) % 8) - 4) - 2 : 0) * 2 * px;
         default: return 0;
       }
     };
@@ -139,9 +140,13 @@ export class Beams {
         ctx.fillRect(Math.round(cells[i].x + nx * o - s / 2), Math.round(cells[i].y + ny * o - s / 2), s, s);
       }
     };
+    // aura translúcida em volta (dá o tamanho de "grande feixe" sem gradiente)
+    ctx.globalAlpha = firing ? 0.35 : 0.35 * (1 - fade);
+    layer(pal.body, thick + 10);
+    ctx.globalAlpha = 1;
     layer(pal.edge, thick + 2);
     layer(pal.body, thick);
-    if (thick > 2) layer(pal.core, Math.max(1, thick - 4));
+    if (thick > 2) layer(pal.core, Math.max(1, Math.round(thick * 0.45)));
 
     // enfeites do elemento
     const n = cells.length;

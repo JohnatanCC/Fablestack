@@ -2,6 +2,7 @@ import type { Effects } from './effects';
 import type { Cam } from './camera';
 import { CHANNEL_TIME, type Match } from './match';
 import { drawKnight, KnightState } from './knight';
+import type { Beams } from './beam';
 import { drawBoard } from './renderBoard';
 import type { FloatTexts } from './feedback';
 import { caveBackdrop, drawPit, drawTorches } from './cave';
@@ -15,6 +16,8 @@ export interface View {
   knights: KnightState[]; // um por jogador, na mesma ordem de match.players
   solo: boolean;
   texts: FloatTexts; // "Perfeito!" / "Novo recorde!"
+  /** feixes das magias (da ponta da arma até o alvo) */
+  beams: Beams;
 }
 
 /** Corrida = modo corrida (o Treino só tem o jogador humano). */
@@ -86,6 +89,8 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
 
   // cavaleiros por cima da nuvem/tempestade (eles não fazem parte da torre)
   for (const k of view.knights) drawKnight(ctx, k, toX, toY, ppu);
+  // feixes por cima dos cavaleiros e das torres
+  view.beams.draw(ctx, toX, toY, ppu, view.time);
 
   if (sv && match.state === 'playing') drawCountdowns(ctx, match, toX, toY, ppu);
 

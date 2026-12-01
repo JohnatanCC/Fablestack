@@ -15,7 +15,9 @@ import type { Body } from 'planck';
 import { Effects, hexToRgb } from './effects';
 import { Music, nearGem, survivalIntense } from './music';
 import { blinkAlpha, endText, SurvivalHud } from './survivalHud';
-import { badgeHeight, CAST_TIME, KnightState, swordTip } from './knight';
+import { badgeHeight, CAST_ANIM, KnightState, swordTip } from './knight';
+import { Beams, beamKind } from './beam';
+import { CAST_WINDUP } from './board';
 import { ARCANE_COLOR, ELEMENT_COLOR, ELEMENT_NAME, Element } from './spells';
 import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
 import { AdaptiveScale, baseDpr } from './quality';
@@ -41,6 +43,7 @@ const view: View = {
   time: 0,
   knights: [],
   texts: new FloatTexts(),
+  beams: new Beams(),
   solo: matchMedia('(pointer: coarse)').matches, // celular começa na visão solo
 };
 Object.assign(view.cam, cameraTarget(match, aspect(), isSolo(), params));
@@ -143,6 +146,7 @@ function restartMatch(cfg?: MatchConfig) {
   records.reset();
   seenRelease = match.human.board.releaseSeq;
   view.knights = [];
+  view.beams.clear();
   syncKnights();
 }
 
@@ -470,6 +474,7 @@ function frame(now: number) {
   const solo = isSolo();
   const nPlayers = match.players.length;
   view.time += dtv;
+  view.beams.update(dtv);
   for (const pl of match.players) {
     const i = pl.index;
     const kn = view.knights[i];
@@ -486,7 +491,7 @@ function frame(now: number) {
 
     const ox = match.islandX(i);
     if (dtv > 0 && match.state === 'playing') {
-      if (kn.castT > 0) fx.trail(tip.x, tip.y, hexToRgb(kn.castColor), dtv);
+      if (kn.castT > 0 && kn.castKind && CAST_ANIM - kn.castT < CAST_WINDUP) view.beams.charge(tip.x, tip.y, kn.castKind, dtv);
       const act = pl.board.active;
       if (act?.enchant) {
         const bp = act.body.getPosition();
@@ -506,12 +511,24 @@ function frame(now: number) {
           playSfx(c.name, { intensity: c.intensity, gain, pan: c.pan, priority: c.priority, arcane: c.arcane });
         }
       }
-      if (ev.type === 'cast') {
-        kn.castT = CAST_TIME;
-        kn.castColor = ev.spell.arcane ? ARCANE_COLOR : ELEMENT_COLOR[ev.spell.element];
-      } else if (ev.type === 'curseSent') {
-        kn.castT = CAST_TIME;
-        kn.castColor = CURSE_COLOR;
+      if (ev.type === 'castStart') {
+        // começa a animação de lançar; o feixe dispara quando a regra aplica a magia (CAST_WINDUP)
+        const curse = ev.kind === 'curse';
+        kn.castT = CAST_ANIM;
+        kn.castKind = beamKind(ev.element, ev.arcane, curse);
+        kn.castColor = curse ? CURSE_COLOR : ev.arcane ? ARCANE_COLOR : ELEMENT_COLOR[ev.element];
+      } else if (ev.type === 'cast') {
+        // feitiço aplicado: feixe da ponta da arma até o alvo (sem alvo: topo da própria torre)
+        const to = ev.target ? { x: ev.target.x + ox, y: ev.target.y } : { x: ox, y: pl.board.towerTop + 1 };
+        view.beams.add({ x0: tip.x, y0: tip.y, x1: to.x, y1: to.y, kind: beamKind(ev.spell.element, ev.spell.arcane, false) });
+      } else if (ev.type === 'curseCast') {
+        // maldição chegou nesta torre: feixe da arma de quem lançou (bloqueada: até a bolha)
+        const src = view.knights[ev.from ?? i] ?? kn;
+        const from = swordTip(src);
+        const to = ev.blocked || !ev.target
+          ? { x: ox, y: ev.blocked ? pl.board.towerTop / 2 : pl.board.towerTop + 1 }
+          : { x: ev.target.x + ox, y: ev.target.y };
+        view.beams.add({ x0: from.x, y0: from.y, x1: to.x, y1: to.y, kind: 'curse' });
       }
       fx.handle(ev, ox, pl.human ? 1 : view.solo ? 0 : 0.3);
     }

@@ -1,6 +1,7 @@
 // Cavaleiros: os que já têm sprite do PixelLab (gato = Dom Bento, raposa = Bordô) aparecem montados no
 // Pirulito; os outros (coelho, urso) ainda usam o bichinho de armadura numa nuvem roxa, desenhado em código.
 
+import type { BeamKind } from './beam';
 import type { Animal } from './match';
 import { drawMounted, drawRiderHead, riderFor, riderTipLocal } from './sprites';
 
@@ -10,6 +11,8 @@ export interface KnightState {
   t: number; // relógio para balançar
   castT: number; // >0 durante a animação de lançar (s)
   castColor: string;
+  /** tipo do feixe do lançamento em curso */
+  castKind?: BeamKind;
   facing: 1 | -1; // 1 = olhando para a direita
   animal: Animal;
   /** eliminado na Sobrevivência: desenhado em tons de cinza */
@@ -18,7 +21,10 @@ export interface KnightState {
   alpha?: number;
 }
 
-export const CAST_TIME = 0.7;
+/** duração da animação de lançar (12 quadros a 9 fps); o feixe dispara em CAST_WINDUP (board.ts) */
+export const CAST_ANIM = 12 / 9;
+/** nome antigo, mantido para o cavaleiro desenhado em código */
+export const CAST_TIME = CAST_ANIM;
 
 // cinza: só vale durante drawKnight (drawHead também desenha a cabeça nos cartões, sempre colorida)
 let greyOn = false;
