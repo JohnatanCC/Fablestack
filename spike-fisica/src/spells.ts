@@ -122,10 +122,8 @@ export class Spells {
     return e;
   }
 
-  cast() {
-    const s = this.slot;
-    if (!s) return;
-    this.slot = null;
+  /** aplica o feitiço (o Board já tirou do espaço ao começar a lançar) */
+  cast(s: Spell) {
     const g = this.g;
     let target: { x: number; y: number } | undefined;
     const active = g.active;

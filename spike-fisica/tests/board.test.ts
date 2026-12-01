@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Board, type Input } from '../src/board';
+import { Board, CAST_WINDUP, type Input } from '../src/board';
 import { DEFAULTS } from '../src/config';
 import { PIECES } from '../src/pieces';
 
@@ -35,6 +35,7 @@ describe('Board', () => {
     const spy = vi.fn();
     b.onCurseCast = spy;
     b.castMagic();
+    b.resolvePendingCast();
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalledWith({ element: 'earth', arcane: false });
     expect(b.curses.slot).toBeNull();
@@ -44,6 +45,7 @@ describe('Board', () => {
     const b = new Board({ ...DEFAULTS });
     b.spells.grant({ element: 'water', arcane: false });
     b.castMagic();
+    b.resolvePendingCast();
     expect(b.receiveCurse({ element: 'earth', arcane: false })).toBe(false);
     expect(b.curses.quakeTime).toBe(0);
     expect(b.spells.bubbleTime).toBe(0);
@@ -122,7 +124,57 @@ describe('Board: ganchos para a Sobrevivência', () => {
     b.onLifeSpell = (a) => got.push(a);
     b.spells.grant({ element: 'life', arcane: true });
     b.castMagic();
+    b.resolvePendingCast();
     expect(got).toEqual([true]);
     expect(b.events.some((e) => e.type === 'cast')).toBe(true);
+  });
+});
+
+describe('Board: lançamento agendado', () => {
+  it('castMagic agenda: emite castStart e só aplica depois de CAST_WINDUP', () => {
+    const b = new Board({ ...DEFAULTS });
+    b.spells.grant({ element: 'water', arcane: false });
+    b.castMagic();
+    expect(b.spells.slot).toBeNull();
+    expect(b.events.some((e) => e.type === 'castStart')).toBe(true);
+    expect(b.spells.bubbleTime).toBe(0);
+    run(b, Math.ceil(CAST_WINDUP / DT) + 1);
+    expect(b.spells.bubbleTime).toBeGreaterThan(0);
+    expect(b.events.some((e) => e.type === 'cast')).toBe(true);
+  });
+
+  it('pedir de novo durante o atraso não lança duas vezes', () => {
+    const b = new Board({ ...DEFAULTS });
+    b.curses.grant({ element: 'earth', arcane: false });
+    const spy = vi.fn();
+    b.onCurseCast = spy;
+    b.castMagic();
+    b.castMagic();
+    run(b, Math.ceil(CAST_WINDUP / DT) + 1);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('encantamento com a peça assentada no atraso vai para a próxima peça', () => {
+    const b = new Board({ ...DEFAULTS });
+    untilActive(b);
+    b.spells.grant({ element: 'earth', arcane: false });
+    b.castMagic();
+    b.active = null; // a peça "assentou" durante o atraso
+    b.resolvePendingCast();
+    expect(b.spells.takeQueuedEnchant()).toBe('earth');
+  });
+
+  it('reset e cancelPendingCast descartam o pendente', () => {
+    const b = new Board({ ...DEFAULTS });
+    b.spells.grant({ element: 'water', arcane: false });
+    b.castMagic();
+    b.cancelPendingCast();
+    run(b, Math.ceil(CAST_WINDUP / DT) + 1);
+    expect(b.spells.bubbleTime).toBe(0);
+    b.spells.grant({ element: 'water', arcane: false });
+    b.castMagic();
+    b.reset();
+    run(b, Math.ceil(CAST_WINDUP / DT) + 1);
+    expect(b.spells.bubbleTime).toBe(0);
   });
 });

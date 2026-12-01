@@ -49,6 +49,7 @@ describe('Match', () => {
     const m = mk(race1());
     m.players[0].board.curses.grant({ element: 'earth', arcane: false });
     m.players[0].board.castMagic();
+    m.players[0].board.resolvePendingCast();
     expect(m.players[1].board.curses.quakeTime).toBe(3);
     expect(m.players[0].board.curses.quakeTime).toBe(0);
   });
@@ -68,12 +69,14 @@ describe('Match', () => {
     run(m, 30);
     b.spells.grant({ element: 'water', arcane: false });
     b.castMagic();
+    b.resolvePendingCast();
     expect(b.spells.bubbleTime).toBeGreaterThan(0);
     expect(b.active).not.toBeNull();
     b.active!.body.setTransform({ x: 3, y: b.active!.body.getPosition().y }, 0);
     b.active!.targetX = 3;
     a.curses.grant({ element: 'earth', arcane: false });
     a.castMagic();
+    a.resolvePendingCast();
     expect(b.curses.quakeTime).toBe(0);
     expect(b.spells.bubbleTime).toBe(0);
     expect(b.active!.body.getPosition().x).toBeCloseTo(3, 1);
@@ -85,6 +88,7 @@ describe('Match', () => {
     const b = m.players[0].board;
     b.curses.grant({ element: 'earth', arcane: false });
     b.castMagic();
+    b.resolvePendingCast();
     expect(b.curses.quakeTime).toBe(3);
   });
 });

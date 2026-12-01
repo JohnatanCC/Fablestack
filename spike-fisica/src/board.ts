@@ -1,7 +1,7 @@
 import { World, Box, Body, Polygon } from 'planck';
 import { Params } from './config';
 import { Bag, PieceDef, PIECES, WATER_CELL, bevelRect, toRects } from './pieces';
-import { Spells, Element, Spell } from './spells';
+import { Spells, Element, Spell, type SpellElement } from './spells';
 import { Curses, Curse } from './curses';
 
 /** Estados que mudam o "material" da peça (atrito/aderência). */
@@ -63,6 +63,7 @@ export type GameEvent =
   | { type: 'land'; points: { x: number; y: number }[]; strength: number; bodies: Body[] }
   | { type: 'hit'; points: { x: number; y: number }[]; strength: number; dir: number; bodies: Body[] }
   | { type: 'spellReady'; spell: Spell }
+  | { type: 'castStart'; kind: 'spell' | 'curse'; element: SpellElement; arcane: boolean }
   | { type: 'cast'; spell: Spell; target?: { x: number; y: number } }
   | { type: 'explode'; x: number; y: number }
   | { type: 'bubblePop'; x: number; y: number }
@@ -70,11 +71,14 @@ export type GameEvent =
   | { type: 'liquefy'; points: { x: number; y: number }[] }
   | { type: 'curseReady'; curse: Curse }
   | { type: 'curseSent'; curse: Curse }
-  | { type: 'curseCast'; curse: Curse; blocked: boolean; target?: { x: number; y: number } }
+  | { type: 'curseCast'; curse: Curse; blocked: boolean; target?: { x: number; y: number }; from?: number }
   | { type: 'lightning'; x: number; y: number }
   | { type: 'meteorHit'; x: number; y: number }
   | { type: 'crumble'; x: number; y: number; def: PieceDef }
   | { type: 'lost'; x: number; y: number };
+
+/** tempo (s) entre lançar (J) e a magia fazer efeito: o quadro do disparo do feixe (quadro 5 a 9 fps) */
+export const CAST_WINDUP = 5 / 9;
 
 const LOST_Y = -12;
 const SPAWN_DELAY = 0.3;
@@ -122,6 +126,8 @@ export class Board {
   lastImpact = 0;
   stickPoints: StickPoint[] = [];
   events: GameEvent[] = [];
+  /** magia lançada esperando o disparo do feixe (t = segundos até aplicar) */
+  pendingCast: { kind: 'spell'; spell: Spell; t: number } | { kind: 'curse'; curse: Curse; t: number } | null = null;
   spells: Spells;
   curses: Curses;
   status = new Map<Body, PieceStatus>();
@@ -264,6 +270,7 @@ export class Board {
     this.status.clear();
     this.spells?.reset();
     this.curses?.reset();
+    this.pendingCast = null;
     this.bag = new Bag(this.rng);
     this.next = this.bag.next();
     this.spawnTimer = 0.2;
@@ -360,26 +367,51 @@ export class Board {
     return Math.max(this.towerTop, this.highestPoint(), 0) + Math.max(8, this.p.viewHeight * 0.4);
   }
 
-  /** J: lança a magia guardada; feitiço age aqui, maldição sai para onCurseCast */
+  /**
+   * J: começa a lançar a magia guardada. Ela sai do espaço na hora e só faz efeito depois de
+   * CAST_WINDUP (quando o feixe dispara): feitiço age aqui, maldição sai para onCurseCast.
+   */
   castMagic() {
-    if (this.spells.slot) this.spells.cast();
-    else if (this.curses.slot) {
-      const c = this.curses.slot;
+    if (this.pendingCast) return;
+    if (this.spells.slot) {
+      const spell = this.spells.slot;
+      this.spells.slot = null;
+      this.pendingCast = { kind: 'spell', spell, t: CAST_WINDUP };
+      this.events.push({ type: 'castStart', kind: 'spell', element: spell.element, arcane: spell.arcane });
+    } else if (this.curses.slot) {
+      const curse = this.curses.slot;
       this.curses.slot = null;
-      this.events.push({ type: 'curseSent', curse: c });
-      this.onCurseCast(c);
+      this.pendingCast = { kind: 'curse', curse, t: CAST_WINDUP };
+      this.events.push({ type: 'castStart', kind: 'curse', element: curse.element, arcane: curse.arcane });
     }
   }
 
+  /** aplica agora a magia pendente (o step chama ao fim do atraso; testes podem chamar direto) */
+  resolvePendingCast() {
+    const p = this.pendingCast;
+    if (!p) return;
+    this.pendingCast = null;
+    if (p.kind === 'spell') this.spells.cast(p.spell);
+    else {
+      this.events.push({ type: 'curseSent', curse: p.curse });
+      this.onCurseCast(p.curse);
+    }
+  }
+
+  /** descarta a magia pendente (fim de partida, eliminação) */
+  cancelPendingCast() {
+    this.pendingCast = null;
+  }
+
   /** uma maldição chegou nesta torre. Retorna false se a bolha bloqueou. */
-  receiveCurse(c: Curse): boolean {
+  receiveCurse(c: Curse, from?: number): boolean {
     if (this.spells.blockCurse()) {
-      this.events.push({ type: 'curseCast', curse: c, blocked: true });
+      this.events.push({ type: 'curseCast', curse: c, blocked: true, from });
       return false;
     }
     const target = this.curses.apply(c);
     this.resetHeldPiece();
-    this.events.push({ type: 'curseCast', curse: c, blocked: false, target });
+    this.events.push({ type: 'curseCast', curse: c, blocked: false, target, from });
     return true;
   }
 
@@ -561,6 +593,10 @@ export class Board {
     }
 
     if (input.cast) this.castMagic();
+    if (this.pendingCast) {
+      this.pendingCast.t -= dt;
+      if (this.pendingCast.t <= 0) this.resolvePendingCast();
+    }
 
     const a = this.active;
     if (a) {
