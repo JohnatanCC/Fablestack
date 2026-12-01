@@ -131,6 +131,17 @@ describe('Board: ganchos para a Sobrevivência', () => {
 });
 
 describe('Board: lançamento agendado', () => {
+  it('cancelar um lançamento pendente avisa a tela (castCancel); sem pendente, não avisa', () => {
+    const b = new Board({ ...DEFAULTS });
+    b.cancelPendingCast();
+    expect(b.events.some((e) => e.type === 'castCancel')).toBe(false);
+    b.spells.grant({ element: 'fire', arcane: false });
+    b.castMagic();
+    b.cancelPendingCast();
+    expect(b.events.some((e) => e.type === 'castCancel')).toBe(true);
+    expect(b.pendingCast).toBeNull();
+  });
+
   it('castMagic agenda: emite castStart e só aplica depois de CAST_WINDUP', () => {
     const b = new Board({ ...DEFAULTS });
     b.spells.grant({ element: 'water', arcane: false });

@@ -517,6 +517,9 @@ function frame(now: number) {
         kn.castT = CAST_ANIM;
         kn.castKind = beamKind(ev.element, ev.arcane, curse);
         kn.castColor = curse ? CURSE_COLOR : ev.arcane ? ARCANE_COLOR : ELEMENT_COLOR[ev.element];
+      } else if (ev.type === 'castCancel') {
+        // lançamento descartado antes do disparo: guarda a arma, sem recuo nem feixe
+        kn.castT = 0;
       } else if (ev.type === 'cast') {
         // feitiço aplicado: feixe da ponta da arma até o alvo (sem alvo: topo da própria torre)
         const to = ev.target ? { x: ev.target.x + ox, y: ev.target.y } : { x: ox, y: pl.board.towerTop + 1 };

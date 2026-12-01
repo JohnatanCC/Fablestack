@@ -64,6 +64,8 @@ export type GameEvent =
   | { type: 'hit'; points: { x: number; y: number }[]; strength: number; dir: number; bodies: Body[] }
   | { type: 'spellReady'; spell: Spell }
   | { type: 'castStart'; kind: 'spell' | 'curse'; element: SpellElement; arcane: boolean }
+  /** lançamento pendente descartado (eliminação, fim de partida): a animação para sem feixe */
+  | { type: 'castCancel' }
   | { type: 'cast'; spell: Spell; target?: { x: number; y: number } }
   | { type: 'explode'; x: number; y: number }
   | { type: 'bubblePop'; x: number; y: number }
@@ -400,7 +402,9 @@ export class Board {
 
   /** descarta a magia pendente (fim de partida, eliminação) */
   cancelPendingCast() {
+    if (!this.pendingCast) return;
     this.pendingCast = null;
+    this.events.push({ type: 'castCancel' });
   }
 
   /** uma maldição chegou nesta torre. Retorna false se a bolha bloqueou. */
