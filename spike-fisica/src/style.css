@@ -128,7 +128,8 @@ canvas.pixel { image-rendering: pixelated; }
   background: rgba(20,15,40,.7); border: 2px solid rgba(255,255,255,.25); }
 .sv-clock.warn { animation: sv-warn .5s steps(1, end) infinite; }
 @keyframes sv-warn { 0% { color: #ff5a5a; border-color: #ff5a5a; } 50% { color: #fff; border-color: rgba(255,255,255,.25); } }
-.sv-cards { display: flex; gap: 8px; align-items: flex-start; }
+/* cartões numa coluna à direita, abaixo do ⚙: não cobrem o #hud (esquerda), o relógio (centro) nem as torres */
+.sv-cards { position: fixed; top: 58px; right: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
 .sv-card { display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border-radius: 10px; background: rgba(20,15,40,.65); border: 2px solid transparent; }
 .sv-card.me { padding: 6px 14px 6px 8px; border-color: #ffd75a; background: rgba(40,28,70,.8); }
 .sv-card.out { opacity: .45; filter: grayscale(1); }
@@ -138,7 +139,7 @@ canvas.pixel { image-rendering: pixelated; }
 @keyframes sv-pop { 0% { transform: scale(1.5); color: #fff; } 100% { transform: scale(1); } }
 .sv-line { font-size: 11px; opacity: .85; white-space: nowrap; }
 .sv-card.me .sv-line { font-size: 13px; }
-@media (max-width: 700px) { .sv-line { font-size: 9px; } .sv-card.me .sv-line { font-size: 10px; } .sv-cards { gap: 4px; } .sv-card { padding: 2px 6px 2px 3px; } }
+@media (max-width: 700px), (max-height: 520px) { .sv-line { font-size: 9px; } .sv-card.me .sv-line { font-size: 10px; } .sv-cards { gap: 3px; top: 56px; } .sv-card { padding: 2px 6px 2px 3px; gap: 4px; } .sv-card.me { padding: 3px 8px 3px 4px; } .sv-hearts { font-size: 13px; } .sv-card.me .sv-hearts { font-size: 18px; } .sv-card canvas { width: 26px !important; height: 26px !important; } .sv-card.me canvas { width: 36px !important; height: 36px !important; } }
 
 /* ---------- lobby ---------- */
 #lobby { position: fixed; inset: 0; z-index: 11; display: grid; place-items: center; overflow-y: auto; background: rgba(15,10,30,.82);
