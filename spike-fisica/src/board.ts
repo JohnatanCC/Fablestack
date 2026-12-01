@@ -66,11 +66,13 @@ export type GameEvent =
   | { type: 'bubblePop'; x: number; y: number }
   | { type: 'curseHit' }
   | { type: 'liquefy'; points: { x: number; y: number }[] }
+  | { type: 'curseReady'; curse: Curse }
   | { type: 'curseSent'; curse: Curse }
   | { type: 'curseCast'; curse: Curse; blocked: boolean; target?: { x: number; y: number } }
   | { type: 'lightning'; x: number; y: number }
   | { type: 'meteorHit'; x: number; y: number }
-  | { type: 'crumble'; x: number; y: number; def: PieceDef };
+  | { type: 'crumble'; x: number; y: number; def: PieceDef }
+  | { type: 'lost'; x: number; y: number };
 
 const LOST_Y = -12;
 const SPAWN_DELAY = 0.3;
@@ -107,6 +109,9 @@ export class Board {
   next: PieceDef;
   spawnTimer = 0.2;
   placedCount = 0;
+  /** última peça solta pelo jogador (antes do feitiço; a Água a destrói) */
+  lastReleased: Body | null = null;
+  releaseSeq = 0;
   lost = 0;
   towerTop = 0; // altura do topo da torre (blocos acima da ilha)
   bestHeight = 0;
@@ -254,6 +259,7 @@ export class Board {
     this.spawnTimer = 0.2;
     this.spawnPaused = false;
     this.placedCount = 0;
+    this.lastReleased = null; // releaseSeq segue crescente (o main só compara com o já visto)
     this.lost = 0;
     this.towerTop = 0;
     this.bestHeight = 0;
@@ -366,7 +372,8 @@ export class Board {
   private connectedToGround(): Set<Body> {
     const seen = new Set<Body>();
     // peças endurecidas (estáticas) também valem como chão: o motor não cria contato entre corpos fixos
-    const fixedPieces = [...this.placed].filter((b) => b.isStatic());
+    // peças flutuantes (Ar) ficam presas por magia, sem encostar em nada: também valem como chão
+    const fixedPieces = [...this.placed].filter((b) => b.isStatic() || this.spells.floaties.has(b));
     for (const b of fixedPieces) seen.add(b);
     const queue: Body[] = [this.island, ...this.spells.floatIslands, ...fixedPieces];
     while (queue.length) {
@@ -461,10 +468,15 @@ export class Board {
       this.statusOf(a.body).soap = true;
       this.refreshMaterial(a.body);
     }
-    this.spells.onRelease(a.body, a.enchant);
+    // entra na lista ANTES do feitiço: a Água destrói a peça (vira blocos) e, se fosse depois,
+    // o corpo destruído voltava para a lista como "fantasma" (com velocidade congelada, a torre
+    // nunca mais contava como parada)
     (a.body.getUserData() as PieceData).state = 'placed';
     this.addPlaced(a.body);
     this.placedCount++;
+    this.lastReleased = a.body;
+    this.releaseSeq++;
+    this.spells.onRelease(a.body, a.enchant);
     this.active = null;
     this.spawnTimer = SPAWN_DELAY;
   }
@@ -580,12 +592,16 @@ export class Board {
     for (const b of [...this.placed]) {
       if (b.getPosition().y < LOST_Y) {
         // peça já posicionada que caiu conta como perdida (inclusive sabão)
+        const lp = b.getPosition();
+        this.events.push({ type: 'lost', x: lp.x, y: lp.y });
         this.removePiece(b);
         this.lost++;
       }
     }
     if (this.active && this.active.body.getPosition().y < LOST_Y) {
       const a = this.active;
+      const ap = a.body.getPosition();
+      this.events.push({ type: 'lost', x: ap.x, y: ap.y });
       this.world.destroyBody(a.body);
       this.active = null;
       // sabão descartado sem nunca ter encostado na torre: volta como próxima peça

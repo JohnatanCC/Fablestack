@@ -6,24 +6,41 @@ const TOP = 22; // início da trilha (abaixo do ícone da Gema), em px
 
 /** Barra vertical à direita: uma cabeça por jogador, subindo conforme a torre cresce. */
 export class RaceBar {
-  private track: HTMLElement;
   private heads: HTMLCanvasElement[] = [];
+  /** último deslocamento aplicado a cada cabeça (px, arredondado) */
+  private headY: number[] = [];
   private key = '';
+  private visible: boolean | null = null;
+  /**
+   * altura da barra em px CSS, guardada pelo ResizeObserver (que também avisa quando ela sai do
+   * display:none). Nada de ler clientHeight a cada quadro, que força layout.
+   */
+  private height = 0;
 
   constructor(private root: HTMLElement) {
-    this.track = root.querySelector('.track') as HTMLElement;
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver((entries) => {
+        for (const e of entries) this.height = e.contentRect.height;
+      }).observe(root);
+    }
   }
 
   update(match: Match, gemHeight: number) {
     const race = match.mode === 'race';
-    this.root.classList.toggle('hidden', !race);
+    if (race !== this.visible) {
+      this.visible = race;
+      this.root.classList.toggle('hidden', !race);
+    }
     if (!race) return;
     this.sync(match);
-    const h = Math.max(1, this.root.clientHeight - TOP);
+    const h = Math.max(1, this.height - TOP);
     for (const pl of match.players) {
       const f = Math.min(1, Math.max(0, pl.board.towerTop / gemHeight));
-      // topo da trilha = Gema; a cabeça fica centrada no ponto
-      this.heads[pl.index].style.top = `${TOP + (1 - f) * h - HEAD / 2}px`;
+      // topo da trilha = Gema; a cabeça fica centrada no ponto (só transform: sem layout)
+      const y = Math.round((TOP + (1 - f) * h - HEAD / 2) * 2) / 2;
+      if (y === this.headY[pl.index]) continue;
+      this.headY[pl.index] = y;
+      this.heads[pl.index].style.transform = `translateY(${y}px)`;
     }
   }
 
@@ -33,6 +50,7 @@ export class RaceBar {
     if (key === this.key) return;
     this.key = key;
     this.heads.forEach((c) => c.remove());
+    this.headY = [];
     const dpr = Math.min(devicePixelRatio || 1, 2);
     this.heads = match.players.map((pl) => {
       const c = document.createElement('canvas');

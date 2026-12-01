@@ -46,6 +46,11 @@ export interface Fireball {
 const BUBBLE_TIME = 30;
 const FLOAT_LIFT = 0.08; // quanto a peça de ar "descola" para flutuar
 const FLOAT_BOB = 0.05;
+
+/** deslocamento vertical só visual de uma peça flutuante (balanço suave) */
+export function floatBob(t: number) {
+  return Math.sin(t * Math.PI) * FLOAT_BOB;
+}
 const FLOAT_STIFF = 60; // rigidez da mola que segura a peça de ar
 const ARCANE_COUNT = 3;
 const WATER_SETTLE_TIME = 3; // segundos em que o bloco de água ainda procura buracos
@@ -295,7 +300,9 @@ export class Spells {
       const v = b.getLinearVelocity();
       const k = FLOAT_STIFF * m;
       const c = 2 * Math.sqrt(FLOAT_STIFF) * 0.9 * m;
-      const ty = f.anchorY + Math.sin(f.t * Math.PI) * FLOAT_BOB;
+      // a física fica parada na âncora; o "balanço" é só visual (floatBob) — se fosse físico,
+      // a peça nunca ficaria parada e a torre nunca poderia canalizar a Gema
+      const ty = f.anchorY;
       b.applyForceToCenter(
         { x: k * (f.anchorX - pos.x) - c * v.x, y: m * gr + k * (ty - pos.y) - c * v.y },
         true,

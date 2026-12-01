@@ -240,8 +240,55 @@ function peg(ctx: CanvasRenderingContext2D, x: number, y: number, u: number) {
 
 /** Desenha a construção (parte com colisão). */
 export function drawPieceArt(ctx: CanvasRenderingContext2D, def: PieceDef, u: number, time: number) {
-  drawPieceBody(ctx, def, u, time);
+  void time; // o corpo da peça é estático: vem de um sprite em cache
+  const s = pieceSprite(def, u);
+  const k = u / s.u;
+  ctx.drawImage(s.c, -s.ox * k, -s.oy * k, s.c.width * k, s.c.height * k);
+}
+
+function drawPieceVector(ctx: CanvasRenderingContext2D, def: PieceDef, u: number) {
+  drawPieceBody(ctx, def, u, 0);
   if (def.art === 'pillar') drawSeams(ctx, def, u);
+}
+
+// ---------- cache de sprites das construções ----------
+// O corpo da peça só depende da forma e do tamanho do bloco (u). Desenhá-lo em vetor a cada quadro
+// custava centenas de caminhos, recortes (clip) e arcos por quadro. O sprite é refeito quando u
+// muda de degrau (3% por degrau, sempre arredondando para cima, então só é reduzido ao desenhar).
+interface Sprite { c: HTMLCanvasElement; u: number; ox: number; oy: number }
+const SPRITE_STEP = Math.log(1.03);
+const spriteCache = new WeakMap<PieceDef, Map<number, Sprite>>();
+
+function pieceSprite(def: PieceDef, u: number): Sprite {
+  const step = Math.ceil(Math.log(Math.max(1, u)) / SPRITE_STEP - 1e-9);
+  let byStep = spriteCache.get(def);
+  if (!byStep) spriteCache.set(def, (byStep = new Map()));
+  let s = byStep.get(step);
+  if (s) {
+    // LRU: o degrau usado vai para o fim da ordem de inserção (o despejo tira o mais antigo)
+    if (byStep.size > 1) {
+      byStep.delete(step);
+      byStep.set(step, s);
+    }
+  } else {
+    const su = Math.exp(step * SPRITE_STEP);
+    const xs = def.cells.map((c) => c[0]);
+    const ys = def.cells.map((c) => c[1]);
+    const pad = Math.ceil(su * 0.25) + 2; // contornos e chanfros passam um pouco da célula
+    const ox = (0.5 - Math.min(...xs)) * su + pad;
+    const oy = (Math.max(...ys) + 0.5) * su + pad;
+    const c = document.createElement('canvas');
+    c.width = Math.ceil((Math.max(...xs) - Math.min(...xs) + 1) * su + pad * 2);
+    c.height = Math.ceil((Math.max(...ys) - Math.min(...ys) + 1) * su + pad * 2);
+    const g = c.getContext('2d')!;
+    g.translate(ox, oy);
+    drawPieceVector(g, def, su);
+    s = { c, u: su, ox, oy };
+    // guarda poucos degraus por peça (zoom da câmera passa por vários)
+    if (byStep.size >= 4) byStep.delete(byStep.keys().next().value!);
+    byStep.set(step, s);
+  }
+  return s;
 }
 
 function drawPieceBody(ctx: CanvasRenderingContext2D, def: PieceDef, u: number, time: number) {

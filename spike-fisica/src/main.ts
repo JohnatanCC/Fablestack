@@ -1,17 +1,23 @@
 import './style.css';
 import { DEFAULTS, loadParams, saveParams, SLIDERS, ParamKey } from './config';
-import { Match, type Animal, type MatchConfig } from './match';
+import { CHANNEL_TIME, Match, type Animal, type MatchConfig } from './match';
+import { Sfx, type PlayOpts } from './audio/sfx';
+import { cuesFor, panForIsland } from './audio/sfxMap';
+import type { SfxName } from './audio/recipes';
 import { RaceBar } from './racebar';
 import { HumanController, type Difficulty } from './controllers';
 import { AIController } from './ai/aiController';
 import { cameraTarget, type Cam } from './camera';
 import { Controls } from './input';
 import { isRace, render, View } from './render';
-import { Effects } from './effects';
+import { FloatTexts, isPerfect, PERFECT_DELAY, RecordTracker } from './feedback';
+import type { Body } from 'planck';
+import { Effects, hexToRgb } from './effects';
 import { Music, nearGem } from './music';
 import { CAST_TIME, KnightState, swordTip } from './knight';
 import { ARCANE_COLOR, ELEMENT_COLOR, ELEMENT_NAME, Element } from './spells';
 import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
+import { AdaptiveScale, baseDpr } from './quality';
 
 const params = loadParams();
 const controls = new Controls();
@@ -37,6 +43,7 @@ const view: View = {
   debug: false,
   time: 0,
   knights: [],
+  texts: new FloatTexts(),
   solo: matchMedia('(pointer: coarse)').matches, // celular começa na visão solo
 };
 Object.assign(view.cam, cameraTarget(match, aspect(), isSolo(), params));
@@ -66,11 +73,77 @@ syncKnights();
 const music = new Music(`${import.meta.env.BASE_URL}audio/corrida.mp3`, `${import.meta.env.BASE_URL}audio/corrida-frenetico.mp3`);
 let musicIntense = false;
 
+// ---------- efeitos sonoros ----------
+const sfx = new Sfx();
+/** volume relativo das IAs na visão global */
+const AI_GAIN = 0.35;
+/** contador de depuração das chamadas a play (exposto em window.sfxStats) */
+const sfxStats = { plays: 0, byName: {} as Partial<Record<SfxName, number>>, loops: new Set<string>() };
+function playSfx(name: SfxName, o: PlayOpts) {
+  sfxStats.plays++;
+  sfxStats.byName[name] = (sfxStats.byName[name] ?? 0) + 1;
+  sfx.play(name, o);
+}
+/** sons contínuos que o jogo quer ligados agora (chave → som); sfxStats.loops = os ligados */
+type LoopWant = { name: SfxName; o: PlayOpts; param?: number };
+function syncLoops(want: Map<string, LoopWant>) {
+  for (const k of sfxStats.loops) {
+    if (!want.has(k)) { sfx.stopLoop(k); sfxStats.loops.delete(k); }
+  }
+  for (const [k, w] of want) {
+    sfx.startLoop(w.name, k, w.o); // não faz nada se já toca (ou antes do desbloqueio / no mudo)
+    sfxStats.loops.add(k);
+    if (w.param !== undefined) sfx.setLoopParam(k, w.param);
+  }
+}
+/** silencia tudo na hora (pausa, reinício, aba escondida, fim de partida) */
+function stopSfx() {
+  sfxStats.loops.clear();
+  sfx.stopAll();
+}
+// o AudioContext é criado no primeiro gesto e retomado em cada gesto enquanto não estiver tocando.
+// No celular o toque só conta como ativação no fim (pointerup/touchend; os botões de toque chamam
+// preventDefault e não geram click), então tenta em todos.
+for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(type, () => sfx.unlock());
+
+// ---------- textos flutuantes: "Perfeito!" e "Novo recorde!" (só o humano) ----------
+const pendingPerfect: { body: Body; at: number }[] = [];
+const records = new RecordTracker();
+let seenRelease = 0;
+function trackFeedback() {
+  if (paused || match.state !== 'playing') return;
+  const board = match.human.board;
+  const ox = match.islandX(match.human.index);
+  if (board.releaseSeq < seenRelease) seenRelease = board.releaseSeq;
+  if (board.releaseSeq > seenRelease) {
+    seenRelease = board.releaseSeq;
+    const b = board.lastReleased; // não o último de placedOrder: a Água o troca por blocos
+    if (b && board.placed.has(b)) pendingPerfect.push({ body: b, at: view.time });
+  }
+  for (let i = pendingPerfect.length - 1; i >= 0; i--) {
+    const pp = pendingPerfect[i];
+    if (!board.placed.has(pp.body)) { pendingPerfect.splice(i, 1); continue; } // perdida ou desfeita
+    if (view.time - pp.at < PERFECT_DELAY) continue;
+    pendingPerfect.splice(i, 1);
+    if (isPerfect(board, pp.body)) {
+      const pos = pp.body.getPosition();
+      view.texts.add('Perfeito!', ox + pos.x, pos.y + 2, '#ffe27a');
+      playSfx('spellReady', { priority: 2, arcane: true });
+    }
+  }
+  if (records.update(board.bestHeight)) view.texts.add('Novo recorde!', ox, board.towerTop + 4, '#9dffb0', 1.8);
+}
+
 function restartMatch(cfg?: MatchConfig) {
+  stopSfx();
   match.restart(cfg);
   music.restart();
   musicIntense = false;
   fx.clear();
+  view.texts.clear();
+  pendingPerfect.length = 0;
+  records.reset();
+  seenRelease = match.human.board.releaseSeq;
   view.knights = [];
   syncKnights();
 }
@@ -84,16 +157,40 @@ let paused = false;
 
 const $ = (id: string) => document.getElementById(id)!;
 
+/** escala adaptativa da resolução (só no modo normal; o modo pixel tem resolução fixa) */
+const quality = new AdaptiveScale();
+
+/**
+ * Tamanho do backing store: razão de pixels do aparelho limitada a ~2,1 M pixels, vezes a escala
+ * adaptativa. O mundo é desenhado em função de canvas.width/height e o CSS estica o canvas para a
+ * janela inteira, então a conversão mundo→tela e o ícone de magia (em px CSS) não dependem disso.
+ */
 function resize() {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  canvas.width = Math.round(innerWidth * dpr);
-  canvas.height = Math.round(innerHeight * dpr);
+  const scale = pixelMode ? 1 : quality.scale;
+  const dpr = baseDpr(innerWidth, innerHeight, devicePixelRatio) * scale;
+  const w = Math.max(1, Math.round(innerWidth * dpr));
+  const h = Math.max(1, Math.round(innerHeight * dpr));
+  // só redimensiona se mudou (redimensionar zera o canvas e o estado do contexto)
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
   // resolução baixa fixa de 270 linhas no modo pixel
-  low.height = 270;
-  low.width = Math.round(270 * (innerWidth / innerHeight));
+  const lw = Math.round(270 * (innerWidth / innerHeight));
+  if (low.height !== 270 || low.width !== lw) {
+    low.height = 270;
+    low.width = lw;
+  }
+  quality.resetWindow();
 }
 addEventListener('resize', resize);
 resize();
+// aba escondida/visível: os quadros de recuperação não entram na medição da escala adaptativa
+// e os sons contínuos param ao esconder a aba (voltam sozinhos no próximo quadro, se a causa continuar)
+document.addEventListener('visibilitychange', () => {
+  quality.interrupt();
+  if (document.hidden) stopSfx();
+});
 
 // ---------- painel ----------
 function buildPanel() {
@@ -178,6 +275,22 @@ $('b-music').onclick = toggleMusic;
 addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMusic(); });
 syncMusicButton();
 syncRaceButtons();
+// efeitos: volume e mudo próprios (persistidos pelo Sfx; "Valores padrão" não mexe neles)
+const sfxVol = $('sfx-vol') as HTMLInputElement;
+const syncSfxControls = () => {
+  sfxVol.value = String(sfx.volume);
+  $('sfx-vol-val').textContent = sfx.volume.toFixed(2);
+  $('b-sfx').textContent = sfx.muted ? 'Efeitos: desligados' : 'Efeitos: ligados';
+};
+sfxVol.addEventListener('input', () => {
+  sfx.volume = Number(sfxVol.value);
+  $('sfx-vol-val').textContent = sfx.volume.toFixed(2);
+});
+$('b-sfx').onclick = () => { sfx.muted = !sfx.muted; syncSfxControls(); };
+syncSfxControls();
+// clique nos botões do painel (depois dos handlers, para o stopAll do reiniciar não cortá-lo)
+document.querySelectorAll<HTMLElement>('#panel button, #panel-toggle').forEach((btn) =>
+  btn.addEventListener('click', () => setTimeout(() => playSfx('click', { priority: 2 }), 0)));
 
 // fim de partida
 const ANIMAL_PT: Record<Animal, string> = { cat: 'gato', fox: 'raposa', rabbit: 'coelho', bear: 'urso' };
@@ -200,9 +313,17 @@ for (const id of ['spell-badge', 'curse-badge']) {
     match.human.board.castMagic();
   });
 }
-$('b-stress').onclick = () => { match.human.board.reset(); match.human.board.stressTower(); };
+$('b-stress').onclick = () => {
+  const b = match.human.board;
+  b.reset();
+  b.stressTower();
+  pendingPerfect.length = 0;
+  records.reset();
+  seenRelease = b.releaseSeq;
+};
 $('b-pause').onclick = () => {
   paused = !paused;
+  if (paused) stopSfx();
   toggleBtn('b-pause', paused, paused ? 'Continuar' : 'Pausar');
 };
 $('b-debug').onclick = () => {
@@ -213,6 +334,9 @@ $('b-pixel').onclick = () => {
   pixelMode = !pixelMode;
   canvas.classList.toggle('pixel', pixelMode);
   toggleBtn('b-pixel', pixelMode);
+  // ao sair do modo pixel o contexto principal volta a suavizar imagens
+  if (!pixelMode) ctx.imageSmoothingEnabled = true;
+  resize();
 };
 $('b-defaults').onclick = () => {
   Object.assign(params, DEFAULTS);
@@ -236,6 +360,53 @@ $('b-copy').onclick = async () => {
   setTimeout(() => ($('b-copy').textContent = 'Copiar valores'), 1200);
 };
 
+/** Único consumidor de match.events: vitória/derrota (efeito visual + jingle). */
+function handleMatchEvents() {
+  for (const ev of match.events) {
+    if (ev.type === 'victory') {
+      stopSfx();
+      const w = match.players[ev.winner];
+      if (w) {
+        fx.victory(
+          params.gemHeight + 3.4,
+          { x: match.islandX(w.index), top: w.board.towerTop },
+          match.players.filter((pl) => pl !== w).map((pl) => ({ x: match.islandX(pl.index), top: pl.board.towerTop })),
+        );
+      }
+      playSfx(match.players[ev.winner]?.human ? 'victory' : 'defeat', { priority: 3 });
+    }
+  }
+  match.events.length = 0;
+}
+
+/**
+ * Sons por quadro fora de board.events: vitória/derrota, mover/girar do humano e os sons contínuos
+ * (acelerar a queda, canalização, tempestade, terremoto). Fora do jogo (pausa ou fim) nada contínuo toca.
+ */
+function updateSfx(pulses: { moved: boolean; rotated: boolean; softDrop: boolean }, live: boolean, solo: boolean) {
+  const want = new Map<string, LoopWant>();
+  if (live) {
+    const hb = match.human.board;
+    if (hb.active) {
+      if (pulses.moved) playSfx('move', { priority: 2 });
+      if (pulses.rotated) playSfx('rotate', { priority: 2 });
+      if (pulses.softDrop) want.set('softDrop', { name: 'softDrop', o: { priority: 2 } });
+    }
+    const n = match.players.length;
+    for (const pl of match.players) {
+      if (!pl.human && solo) continue; // visão solo: só o que é seu
+      const i = pl.index;
+      const o: PlayOpts = pl.human
+        ? { intensity: 1, pan: 0, priority: 2 }
+        : { intensity: 1, gain: AI_GAIN, pan: panForIsland(i, n), priority: 1 };
+      if (pl.channel > 0) want.set(`channel-${i}`, { name: 'channel', o, param: pl.channel / CHANNEL_TIME });
+      if (pl.board.curses.stormTime > 0) want.set(`storm-${i}`, { name: 'curseStorm', o });
+      if (pl.board.curses.quakeTime > 0) want.set(`quake-${i}`, { name: 'curseQuake', o });
+    }
+  }
+  syncLoops(want);
+}
+
 // ---------- laço principal ----------
 const DT = 1 / 60;
 let acc = 0;
@@ -247,8 +418,11 @@ let fpsN = 0;
 const approach = (v: number, target: number, k: number) => v + (target - v) * k;
 
 function frame(now: number) {
-  const elapsed = Math.min(0.1, (now - last) / 1000);
+  const gapMs = now - last;
+  const elapsed = Math.min(0.1, gapMs / 1000);
   last = now;
+  // escala adaptativa: usa o intervalo deste quadro e o trabalho de JS do quadro anterior
+  if (!pixelMode && quality.sample(gapMs, lastWorkMs)) resize();
 
   if (!paused) {
     acc += elapsed * params.timeScale;
@@ -263,6 +437,8 @@ function frame(now: number) {
   }
   // fora do jogo (pausa ou fim de partida) ninguém lê o controle: descarta toques acumulados
   if (paused || match.state !== 'playing') controls.poll(0);
+  const pulses = controls.takePulses();
+  const live = !paused && match.state === 'playing' && !document.hidden;
   syncKnights();
 
   // câmera global em dois estágios (o alvo também é suavizado): x, y e altura vista (zoom)
@@ -280,6 +456,8 @@ function frame(now: number) {
 
   // cavaleiros: flutuam ao lado da própria torre, um pouco acima do topo
   const dtv = paused ? 0 : elapsed * params.timeScale;
+  const solo = isSolo();
+  const nPlayers = match.players.length;
   view.time += dtv;
   for (const pl of match.players) {
     const i = pl.index;
@@ -293,7 +471,27 @@ function frame(now: number) {
     pl.board.spells.origin = { x: tip.x - match.islandX(i), y: tip.y };
 
     const ox = match.islandX(i);
+    if (dtv > 0 && match.state === 'playing') {
+      if (kn.castT > 0) fx.trail(tip.x, tip.y, hexToRgb(kn.castColor), dtv);
+      const act = pl.board.active;
+      if (act?.enchant) {
+        const bp = act.body.getPosition();
+        fx.sparkle(bp.x + ox, bp.y, hexToRgb(ELEMENT_COLOR[act.enchant]), dtv);
+      }
+      if (isRace(match) && pl.channel > 0) fx.channel(ox, pl.board.towerTop + 1.2, params.gemHeight + 3.4, pl.channel / CHANNEL_TIME, dtv);
+    }
+    // sons: o humano no centro, as IAs pela posição fixa da ilha (e mais baixas)
+    const who = { human: pl.human, solo, pan: pl.human ? 0 : panForIsland(i, nPlayers) };
+    const gain = pl.human ? 1 : AI_GAIN; // volume das IAs (só na visão global: na solo cuesFor já as cala)
     for (const ev of pl.board.events) {
+      // depois do fim da partida a torre estilhaçada não faz mais barulho (os efeitos visuais continuam)
+      if (match.state === 'playing') {
+        for (const c of cuesFor(ev, who)) {
+          // terremoto e tempestade tocam como sons contínuos (abaixo) enquanto a maldição dura
+          if (c.name === 'curseQuake' || c.name === 'curseStorm') continue;
+          playSfx(c.name, { intensity: c.intensity, gain, pan: c.pan, priority: c.priority, arcane: c.arcane });
+        }
+      }
       if (ev.type === 'cast') {
         kn.castT = CAST_TIME;
         kn.castColor = ev.spell.arcane ? ARCANE_COLOR : ELEMENT_COLOR[ev.spell.element];
@@ -305,6 +503,10 @@ function frame(now: number) {
     }
     pl.board.events.length = 0;
   }
+  handleMatchEvents();
+  updateSfx(pulses, live, solo);
+  trackFeedback();
+  view.texts.update(dtv);
   fx.update(paused ? 0 : elapsed * params.timeScale);
 
   // música: frenética quando alguém está perto da Gema (só na corrida, durante a partida)
@@ -322,34 +524,70 @@ function frame(now: number) {
     render(ctx, canvas.width, canvas.height, match, view, fx);
   }
 
-  updateBadge();
+  fpsN++;
+  fpsT += elapsed;
+  updateBadge(now);
   raceBar.update(match, params.gemHeight);
+  if (now - hudAt >= HUD_INTERVAL_MS) {
+    hudAt = now;
+    updateHud();
+  }
+  lastWorkMs = performance.now() - now;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------- HUD e textos (no máx. 10× por segundo, só escreve o que mudou) ----------
+const HUD_INTERVAL_MS = 100;
+let hudAt = -Infinity;
+let lastWorkMs = 0;
+const textCache = new Map<string, string>();
+function setText(id: string, value: string) {
+  if (textCache.get(id) === value) return;
+  textCache.set(id, value);
+  $(id).textContent = value;
+}
+const styleCache = new Map<string, string>();
+/** muda uma propriedade de estilo só quando o valor muda */
+function setStyle(el: HTMLElement, prop: string, value: string) {
+  const k = el.id + '|' + prop;
+  if (styleCache.get(k) === value) return;
+  styleCache.set(k, value);
+  el.style.setProperty(prop, value);
+}
+
+let endShown = false;
+function updateHud() {
   const ended = match.state === 'ended' && match.winner !== null;
-  $('end-screen').classList.toggle('hidden', !ended);
+  if (ended !== endShown) {
+    endShown = ended;
+    $('end-screen').classList.toggle('hidden', !ended);
+  }
   if (ended) {
     const w = match.winner!;
-    $('end-title').textContent = w.human ? 'Vitória!' : `Derrota — a ${ANIMAL_PT[w.animal]} canalizou a Gema`;
-    $('end-sub').textContent = w.human ? 'Você canalizou a Gema' : '';
+    setText('end-title', w.human ? 'Vitória!' : `Derrota — a ${ANIMAL_PT[w.animal]} canalizou a Gema`);
+    setText('end-sub', w.human ? 'Você canalizou a Gema' : '');
   }
 
   // HUD (tabuleiro do jogador humano)
   const game = match.human.board;
-  $('h-height').textContent = game.towerTop.toFixed(1);
-  $('h-best').textContent = game.bestHeight.toFixed(1);
-  $('h-placed').textContent = String(game.placedCount);
-  $('h-lost').textContent = String(game.lost);
-  $('h-next').textContent = game.next.label;
-  $('h-impact').textContent = game.lastImpact.toFixed(1);
+  setText('h-height', game.towerTop.toFixed(1));
+  setText('h-best', game.bestHeight.toFixed(1));
+  setText('h-placed', String(game.placedCount));
+  setText('h-lost', String(game.lost));
+  setText('h-next', game.next.label);
+  setText('h-impact', game.lastImpact.toFixed(1));
   const st = Math.min(game.stableTime, 3);
-  $('h-stable').style.width = `${(st / 3) * 100}%`;
-  $('h-stable-s').textContent = `${game.stableTime.toFixed(1)}s`;
+  // barra de estabilidade por transform (sem layout)
+  setStyle($('h-stable'), 'transform', `scaleX(${(st / 3).toFixed(3)})`);
+  setText('h-stable-s', `${game.stableTime.toFixed(1)}s`);
   const sp = game.spells;
-  $('h-spell').textContent =
+  setText('h-spell',
     (sp.slot ? `${ELEMENT_NAME[sp.slot.element]}${sp.slot.arcane ? ' arcano' : ''} pronto (J)`
       : game.curses.slot ? '—' : 'nenhum') +
     ` · troca em ${Math.ceil(params.spellInterval - match.magicCharge)}s → ${match.nextIsCurse ? 'maldição' : `feitiço ${match.spellsSinceCurse + 1}/3`}` +
     (sp.bubbleTime > 0 ? ` · bolha ${Math.ceil(sp.bubbleTime)}s` : '') +
-    (sp.queued ? ` · próximas ${sp.queued.count}: ${ELEMENT_NAME[sp.queued.element]}` : '');
+    (sp.queued ? ` · próximas ${sp.queued.count}: ${ELEMENT_NAME[sp.queued.element]}` : ''));
   const cu = game.curses;
   const active: string[] = [];
   if (cu.quakeTime > 0) active.push(`terremoto ${cu.quakeTime.toFixed(1)}s`);
@@ -357,26 +595,23 @@ function frame(now: number) {
   if (cu.weedTime > 0) active.push(`erva ${cu.weedTime.toFixed(1)}s`);
   if (cu.stormTime > 0) active.push(`tempestade ${cu.stormTime.toFixed(1)}s`);
   if (cu.soapQueued > 0 || game.active?.soap) active.push(`sabão (+${cu.soapQueued})`);
-  $('h-curse').textContent =
+  setText('h-curse',
     (cu.slot ? `${cu.slot.arcane ? ARCANE_CURSE_NAME[cu.slot.element] : CURSE_NAME[cu.slot.element]} pronta (J)` : '—') +
-    (active.length ? ' · ' + active.join(' · ') : '');
-  fpsN++;
-  fpsT += elapsed;
+    (active.length ? ' · ' + active.join(' · ') : ''));
   if (fpsT > 0.5) {
     const bodies = match.players.reduce((n, pl) => n + pl.board.placed.size, 0);
-    $('h-fps').textContent = `${Math.round(fpsN / fpsT)} fps · ${bodies} corpos · ${game.stickPoints.length} pontos de aderência`;
+    const res = pixelMode ? '' : ` · ${canvas.width}×${canvas.height}`;
+    setText('h-fps', `${Math.round(fpsN / fpsT)} fps${res} · ${bodies} corpos · ${game.stickPoints.length} pontos de aderência`);
     fpsN = 0;
     fpsT = 0;
   }
-
-  requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
 
 // ---------- ícone de magia sobre a cabeça do cavaleiro do jogador ----------
 let badgeKey = '';
 let curseKey = '';
-function updateBadge() {
+let ringAt = -Infinity;
+function updateBadge(now: number) {
   const game = match.human.board;
   const badge = $('spell-badge');
   const k = view.knights[match.human.index];
@@ -384,7 +619,9 @@ function updateBadge() {
   const ppuCss = innerHeight / cam.viewHeight;
   const sx = innerWidth / 2 + (k.x - cam.x + fx.shakeX) * ppuCss;
   const sy = innerHeight / 2 - (k.y + 2.75 + fx.shakeY - cam.y) * ppuCss;
-  badge.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
+  // posição só por transform, e só quando muda (arredondada a 0,1 px)
+  const pos = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
+  setStyle(badge, 'transform', pos);
   const s = game.spells.slot;
   const key = s ? `${s.element}:${s.arcane}` : 'charging';
   if (key !== badgeKey) {
@@ -393,14 +630,23 @@ function updateBadge() {
     $('spell-icon').className = s ? `ic ic-${s.element}` : 'ic';
     badge.title = s ? `${ELEMENT_NAME[s.element]}${s.arcane ? ' arcano' : ''} — aperte J` : '';
   }
-  badge.style.setProperty('--p', `${match.magicRatio * 360}deg`);
+  // anel de carga (conic-gradient repinta o ícone): no máx. 10× por segundo, em graus inteiros
+  const cb = $('curse-badge');
+  if (now - ringAt >= HUD_INTERVAL_MS) {
+    ringAt = now;
+    const ring = `${Math.round(match.magicRatio * 360)}deg`;
+    setStyle(badge, '--p', ring);
+    setStyle(cb, '--p', ring);
+  }
 
   // um ícone só: quando a magia guardada é maldição, o ícone de maldição toma o lugar
-  const cb = $('curse-badge');
-  cb.style.setProperty('--p', `${match.magicRatio * 360}deg`);
-  cb.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
-  badge.style.visibility = game.curses.slot ? 'hidden' : 'visible';
-  cb.style.visibility = game.curses.slot ? 'visible' : 'hidden';
+  setStyle(cb, 'transform', pos);
+  // o ícone escondido também pausa suas animações (--run é lido pelo CSS)
+  const curse = !!game.curses.slot;
+  setStyle(badge, 'visibility', curse ? 'hidden' : 'visible');
+  setStyle(badge, '--run', curse ? 'paused' : 'running');
+  setStyle(cb, 'visibility', curse ? 'visible' : 'hidden');
+  setStyle(cb, '--run', curse ? 'running' : 'paused');
   const c = game.curses.slot;
   const ckey = c ? `${c.element}:${c.arcane}` : 'charging';
   if (ckey !== curseKey) {
@@ -412,4 +658,4 @@ function updateBadge() {
 }
 
 // expõe para depuração no console
-Object.assign(window as unknown as Record<string, unknown>, { match, fx, view, music });
+Object.assign(window as unknown as Record<string, unknown>, { match, fx, view, music, quality, sfx, sfxStats });

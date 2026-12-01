@@ -1,9 +1,8 @@
 import type { Board, PieceData } from './board';
 import type { Body } from 'planck';
 import type { Effects } from './effects';
-import { withAlpha } from './knight';
 import { drawPieceArt, drawPieceDeco } from './art';
-import { ELEMENT_COLOR, FloatIslandData } from './spells';
+import { ELEMENT_COLOR, FloatIslandData, floatBob } from './spells';
 import type { Projectile } from './curses';
 
 /**
@@ -76,7 +75,9 @@ export function drawBoard(
     const pos = b.getPosition();
     const wob = fx.offset(b);
     ctx.save();
-    ctx.translate(toX(pos.x + wob.dx), toY(pos.y));
+    // peça flutuante (Ar) balança só no desenho
+    const fl = g.spells.floaties.get(b);
+    ctx.translate(toX(pos.x + wob.dx), toY(pos.y + (fl ? floatBob(fl.t) : 0)));
     ctx.rotate(-b.getAngle() - wob.rot);
     const lw = Math.max(1, Math.round(ppu * 0.08));
     const ench = data.enchant;
@@ -99,8 +100,8 @@ export function drawBoard(
       }
       if (st?.burned) {
         // carvão: brasas alaranjadas nas rachaduras
-        const glow = 0.45 + 0.35 * Math.sin(view.time * 5 + cx * 3 + cy);
-        ctx.strokeStyle = `rgba(255,120,40,${glow.toFixed(2)})`;
+        ctx.globalAlpha = 0.45 + 0.35 * Math.sin(view.time * 5 + cx * 3 + cy);
+        ctx.strokeStyle = '#ff7828';
         ctx.lineWidth = Math.max(1, lw * 0.7);
         ctx.beginPath();
         ctx.moveTo(x + ppu * 0.2, y + ppu * 0.3);
@@ -109,6 +110,7 @@ export function drawBoard(
         ctx.moveTo(x + ppu * 0.5, y + ppu * 0.5);
         ctx.lineTo(x + ppu * 0.45, y + ppu * 0.8);
         ctx.stroke();
+        ctx.globalAlpha = 1;
       }
       if (st?.soap) {
         ctx.fillStyle = 'rgba(255,255,255,0.85)';
@@ -161,16 +163,19 @@ export function drawBoard(
     }
     // peça controlada amaldiçoada com sabão: contorno rosado
     if (data.state === 'active' && g.active?.soap) {
-      ctx.strokeStyle = `rgba(240,130,220,${(0.55 + 0.45 * Math.sin(view.time * 6)).toFixed(2)})`;
+      ctx.globalAlpha = 0.55 + 0.45 * Math.sin(view.time * 6);
+      ctx.strokeStyle = '#f082dc';
       ctx.lineWidth = Math.max(2, ppu * 0.12);
       for (const [cx, cy] of data.def.cells) ctx.strokeRect(cx * ppu - ppu / 2, -cy * ppu - ppu / 2, ppu, ppu);
+      ctx.globalAlpha = 1;
     }
     // peça controlada encantada: contorno brilhante na cor do elemento
     if (data.state === 'active' && g.active?.enchant) {
-      const pulse = 0.55 + 0.45 * Math.sin(view.time * 8);
-      ctx.strokeStyle = withAlpha(ELEMENT_COLOR[g.active.enchant], pulse);
+      ctx.globalAlpha = 0.55 + 0.45 * Math.sin(view.time * 8);
+      ctx.strokeStyle = ELEMENT_COLOR[g.active.enchant];
       ctx.lineWidth = Math.max(2, ppu * 0.14);
       for (const [cx, cy] of data.def.cells) ctx.strokeRect(cx * ppu - ppu / 2, -cy * ppu - ppu / 2, ppu, ppu);
+      ctx.globalAlpha = 1;
     }
     if (view.debug) {
       ctx.strokeStyle = b.isAwake() ? (data.state === 'active' ? '#fff' : '#ff3') : '#3f3';
@@ -197,7 +202,9 @@ export function drawBoard(
     const pos = b.getPosition();
     const wob = fx.offset(b);
     ctx.save();
-    ctx.translate(toX(pos.x + wob.dx), toY(pos.y));
+    // peça flutuante (Ar) balança só no desenho
+    const fl = g.spells.floaties.get(b);
+    ctx.translate(toX(pos.x + wob.dx), toY(pos.y + (fl ? floatBob(fl.t) : 0)));
     ctx.rotate(-b.getAngle() - wob.rot);
     if (g.status.get(b)?.burned) ctx.globalAlpha = 0.55;
     drawPieceDeco(ctx, data.def, ppu, view.time);
@@ -230,11 +237,13 @@ export function drawBoard(
     for (let i = fb.trail.length - 1; i >= 1; i--) {
       const pt = fb.trail[i];
       const k = 1 - i / fb.trail.length;
-      ctx.fillStyle = `rgba(255,${Math.round(90 + 60 * k)},30,${(0.15 + 0.6 * k).toFixed(2)})`;
+      ctx.globalAlpha = 0.15 + 0.6 * k;
+      ctx.fillStyle = trailColor(Math.round(90 + 60 * k));
       ctx.beginPath();
       ctx.arc(toX(pt.x), toY(pt.y), ppu * (0.12 + 0.25 * k), 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
     // bola: borda laranja, miolo amarelo
     ctx.fillStyle = '#ff7a2a';
     ctx.beginPath();
@@ -275,13 +284,15 @@ export function drawBoard(
   if (cu.stormTime > 0) {
     const topY = Math.max(g.towerTop, 2) + 5;
     const a = Math.min(1, cu.stormTime * 2);
+    ctx.globalAlpha = 0.85 * a;
+    ctx.fillStyle = '#3c405a';
     for (let i = -3; i <= 3; i++) {
-      ctx.fillStyle = `rgba(60,64,90,${(0.85 * a).toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(toX(i * 1.3), toY(topY + Math.sin(i * 1.7) * 0.4), ppu * (1.4 + (i % 2) * 0.3), 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.strokeStyle = `rgba(170,200,255,${(0.7 * a).toFixed(2)})`;
+    ctx.globalAlpha = 0.7 * a;
+    ctx.strokeStyle = '#aac8ff';
     ctx.lineWidth = Math.max(1, ppu * 0.05);
     ctx.beginPath();
     const floor = Math.max(cu.stormFloor, -0.5);
@@ -293,6 +304,7 @@ export function drawBoard(
       ctx.lineTo(toX(rx - 0.15), toY(ry - 0.6));
     }
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   // nuvem densa (Ar arcano): uma massa de nuvem grande e quase opaca sobre a torre inteira
@@ -302,33 +314,37 @@ export function drawBoard(
     const y0 = -0.8;
     const y1 = Math.max(g.towerTop, 2) + 3.5;
     // miolo sólido
-    ctx.fillStyle = `rgba(226,230,240,${(0.94 * a).toFixed(2)})`;
+    ctx.globalAlpha = 0.94 * a;
+    ctx.fillStyle = '#e2e6f0';
     ctx.fillRect(toX(-halfW), toY(y1), halfW * 2 * ppu, (y1 - y0) * ppu);
     // borda fofa (silhueta de nuvem) em volta do miolo
-    const puff = (x: number, y: number, r: number, c: string) => {
-      ctx.fillStyle = c;
+    const puff = (x: number, y: number, r: number) => {
       ctx.beginPath();
       ctx.arc(toX(x), toY(y), r * ppu, 0, Math.PI * 2);
       ctx.fill();
     };
-    const edge = `rgba(226,230,240,${(0.94 * a).toFixed(2)})`;
     for (let x = -halfW; x <= halfW + 0.01; x += 1.2) {
       const wob = Math.sin(view.time * 0.8 + x) * 0.15;
-      puff(x, y1 + wob, 1.1, edge);
-      puff(x + 0.6, y0 - 0.2 - wob, 0.9, edge);
+      puff(x, y1 + wob, 1.1);
+      puff(x + 0.6, y0 - 0.2 - wob, 0.9);
     }
     for (let y = y0; y <= y1 + 0.01; y += 1.2) {
       const wob = Math.cos(view.time * 0.7 + y) * 0.15;
-      puff(-halfW + wob, y, 1.1, edge);
-      puff(halfW - wob, y + 0.6, 1.1, edge);
+      puff(-halfW + wob, y, 1.1);
+      puff(halfW - wob, y + 0.6, 1.1);
     }
     // sombras internas que se movem devagar (dá volume e "rodamoinho")
     for (let i = 0; i < 14; i++) {
       const cx = ((i * 0.37) % 1 - 0.5) * halfW * 1.6 + Math.sin(view.time * 0.5 + i) * 0.6;
       const cy = y0 + ((i * 0.53) % 1) * (y1 - y0) + Math.cos(view.time * 0.4 + i * 2) * 0.4;
-      puff(cx, cy, 1.2 + (i % 3) * 0.4, `rgba(190,196,214,${(0.35 * a).toFixed(2)})`);
-      puff(cx + 0.4, cy + 0.4, 0.8, `rgba(250,251,255,${(0.5 * a).toFixed(2)})`);
+      ctx.globalAlpha = 0.35 * a;
+      ctx.fillStyle = '#bec4d6';
+      puff(cx, cy, 1.2 + (i % 3) * 0.4);
+      ctx.globalAlpha = 0.5 * a;
+      ctx.fillStyle = '#fafbff';
+      puff(cx + 0.4, cy + 0.4, 0.8);
     }
+    ctx.globalAlpha = 1;
   }
   // pontos onde a aderência age (depuração)
   if (view.debug) {
@@ -352,6 +368,14 @@ export function bodyBounds(b: Body): [number, number, number, number] {
 }
 
 
+/** cores dos rastros de fogo, uma string por tom de verde (sem montar rgba() a cada partícula) */
+const trailColors = new Map<number, string>();
+function trailColor(green: number) {
+  let c = trailColors.get(green);
+  if (!c) trailColors.set(green, (c = `rgb(255,${green},30)`));
+  return c;
+}
+
 function drawProjectile(
   ctx: CanvasRenderingContext2D,
   pr: Projectile,
@@ -362,11 +386,13 @@ function drawProjectile(
   for (let i = pr.trail.length - 1; i >= 1; i--) {
     const pt = pr.trail[i];
     const k = 1 - i / pr.trail.length;
-    ctx.fillStyle = `rgba(255,${Math.round(80 + 70 * k)},30,${(0.12 + 0.6 * k).toFixed(2)})`;
+    ctx.globalAlpha = 0.12 + 0.6 * k;
+    ctx.fillStyle = trailColor(Math.round(80 + 70 * k));
     ctx.beginPath();
     ctx.arc(toX(pt.x), toY(pt.y), ppu * (0.12 + (pr.kind === 'meteor' ? 0.4 : 0.25) * k), 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.globalAlpha = 1;
   if (pr.kind === 'meteor') {
     ctx.fillStyle = '#ff7a2a';
     ctx.beginPath();

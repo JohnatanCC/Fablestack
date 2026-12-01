@@ -20,6 +20,8 @@ export class Controls {
   private held = new Set<Btn>();
   private pressed = new Set<Btn>();
   private hold = { left: 0, right: 0 };
+  /** pulsos acumulados desde o último takePulses() (sons de mover/girar da peça do humano) */
+  private pulse = { moved: false, rotated: false };
 
   constructor() {
     addEventListener('keydown', (e) => {
@@ -79,6 +81,15 @@ export class Controls {
       cast: this.pressed.has('cast'),
     };
     this.pressed.clear();
+    if (input.moveLeft || input.moveRight) this.pulse.moved = true;
+    if (input.rotateCW || input.rotateCCW) this.pulse.rotated = true;
     return input;
+  }
+
+  /** pulsos de mover/girar desde a última chamada + se acelerar a queda está segurado; zera os pulsos */
+  takePulses(): { moved: boolean; rotated: boolean; softDrop: boolean } {
+    const p = { moved: this.pulse.moved, rotated: this.pulse.rotated, softDrop: this.held.has('down') };
+    this.pulse.moved = this.pulse.rotated = false;
+    return p;
   }
 }

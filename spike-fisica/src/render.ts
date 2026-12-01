@@ -3,6 +3,7 @@ import type { Cam } from './camera';
 import { CHANNEL_TIME, type Match } from './match';
 import { drawKnight, KnightState } from './knight';
 import { drawBoard } from './renderBoard';
+import type { FloatTexts } from './feedback';
 
 export interface View {
   cam: Cam; // câmera global (centro em unidades de mundo + altura vista)
@@ -10,6 +11,7 @@ export interface View {
   time: number;
   knights: KnightState[]; // um por jogador, na mesma ordem de match.players
   solo: boolean;
+  texts: FloatTexts; // "Perfeito!" / "Novo recorde!"
 }
 
 /** Corrida = modo corrida (o Treino só tem o jogador humano). */
@@ -25,25 +27,19 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
   const toX = (x: number) => w / 2 + (x - cam.x + fx.shakeX) * ppu;
   const toY = (y: number) => h / 2 - (y + fx.shakeY - cam.y) * ppu;
 
-  // céu
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, '#6f86d6');
-  sky.addColorStop(1, '#b9c6f2');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, h);
+  // céu (faixa de 1 px de largura, desenhada uma vez por altura e esticada)
+  ctx.drawImage(skyStrip(h), 0, 0, w, h);
 
-  // linhas de altura a cada 5 blocos
-  ctx.font = `${Math.max(8, Math.round(ppu * 0.5))}px monospace`;
+  // linhas de altura a cada 5 blocos (tracejado e números vêm de sprites em cache:
+  // nada de setLineDash nem de trocar ctx.font a cada quadro)
+  const fontPx = Math.max(8, Math.round(ppu * 0.5));
+  const dash = dashStrip(w);
   for (let y = 5; y < cam.y + cam.viewHeight; y += 5) {
-    const sy = Math.round(toY(y)) + 0.5;
-    if (sy < 0 || sy > h) continue;
-    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 6]);
-    ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.fillText(`${y}`, 4, sy - 3);
+    const row = Math.round(toY(y));
+    if (row + 0.5 < 0 || row + 0.5 > h) continue;
+    ctx.drawImage(dash, 0, row);
+    const lbl = label(y, fontPx);
+    ctx.drawImage(lbl.c, 4, row - 3 - lbl.base);
   }
 
   // água
@@ -64,12 +60,117 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
   for (const k of view.knights) drawKnight(ctx, k, toX, toY, ppu);
 
   fx.drawDust(ctx, toX, toY, ppu);
+  drawFloatTexts(ctx, view.texts, toX, toY, ppu);
 
   // clarão do raio
   if (fx.flash > 0) {
-    ctx.fillStyle = `rgba(255,255,240,${(fx.flash * 0.55).toFixed(3)})`;
+    ctx.globalAlpha = fx.flash * 0.55;
+    ctx.fillStyle = '#fffff0';
     ctx.fillRect(0, 0, w, h);
+    ctx.globalAlpha = 1;
   }
+}
+
+let floatFont = '';
+let floatPx = 0;
+/** textos que sobem e somem (fonte em cache: só muda com o zoom) */
+function drawFloatTexts(ctx: CanvasRenderingContext2D, texts: FloatTexts, toX: (x: number) => number, toY: (y: number) => number, ppu: number) {
+  if (texts.items.length === 0) return;
+  const px = Math.max(14, Math.round(ppu * 0.9));
+  if (px !== floatPx) { floatPx = px; floatFont = `bold ${px}px sans-serif`; }
+  ctx.font = floatFont;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(3, px * 0.18);
+  ctx.strokeStyle = 'rgba(40,24,10,0.85)';
+  for (const t of texts.items) {
+    const age = 1 - t.life / t.max; // 0..1
+    ctx.globalAlpha = Math.min(1, t.life / (t.max * 0.4));
+    const x = toX(t.x);
+    const y = toY(t.y + age * 1.8);
+    ctx.strokeText(t.text, x, y);
+    ctx.fillStyle = t.color;
+    ctx.fillText(t.text, x, y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'start';
+  ctx.textBaseline = 'alphabetic';
+}
+
+const GEM_DASH = [8, 6];
+const NO_DASH: number[] = [];
+
+// ---------- camadas estáticas em cache (refeitas só quando o tamanho muda) ----------
+const skyCache = new Map<number, HTMLCanvasElement>();
+/** gradiente do céu numa faixa de 1 px de largura e h de altura */
+function skyStrip(h: number) {
+  let c = skyCache.get(h);
+  if (!c) {
+    if (skyCache.size > 4) skyCache.clear();
+    c = document.createElement('canvas');
+    c.width = 1;
+    c.height = Math.max(1, Math.round(h));
+    const g = c.getContext('2d')!;
+    const sky = g.createLinearGradient(0, 0, 0, c.height);
+    sky.addColorStop(0, '#6f86d6');
+    sky.addColorStop(1, '#b9c6f2');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 1, c.height);
+    skyCache.set(h, c);
+  }
+  return c;
+}
+
+const dashCache = new Map<number, HTMLCanvasElement>();
+/** linha tracejada [4, 6] de 1 px de altura e w de largura (igual ao antigo stroke com setLineDash) */
+function dashStrip(w: number) {
+  const key = Math.max(1, Math.round(w));
+  let c = dashCache.get(key);
+  if (!c) {
+    if (dashCache.size > 4) dashCache.clear();
+    c = document.createElement('canvas');
+    c.width = key;
+    c.height = 1;
+    const g = c.getContext('2d')!;
+    g.fillStyle = 'rgba(255,255,255,0.25)';
+    for (let x = 0; x < key; x += 10) g.fillRect(x, 0, 4, 1);
+    dashCache.set(key, c);
+  }
+  return c;
+}
+
+interface Label { c: HTMLCanvasElement; base: number }
+const labelCache = new Map<number, Label>();
+let labelPx = 0;
+/**
+ * Número da linha de altura num canvas fora do documento. Trocar ctx.font no canvas visível
+ * força recálculo de estilo (reflow) sempre que o tamanho muda com o zoom da câmera.
+ */
+function label(n: number, px: number): Label {
+  if (px !== labelPx) {
+    labelCache.clear();
+    labelPx = px;
+  }
+  let l = labelCache.get(n);
+  if (!l) {
+    const text = String(n);
+    const font = `${px}px monospace`;
+    const c = document.createElement('canvas');
+    const g = c.getContext('2d')!;
+    g.font = font;
+    const m = g.measureText(text);
+    const asc = Math.ceil(m.actualBoundingBoxAscent || px) + 1;
+    const desc = Math.ceil(m.actualBoundingBoxDescent || 0) + 1;
+    c.width = Math.max(1, Math.ceil(m.width) + 2);
+    c.height = asc + desc;
+    g.font = font; // redimensionar zera o estado do contexto
+    g.fillStyle = 'rgba(255,255,255,0.6)';
+    g.fillText(text, 0, asc);
+    l = { c, base: asc };
+    labelCache.set(n, l);
+  }
+  return l;
 }
 
 function drawGemLines(
@@ -84,12 +185,12 @@ function drawGemLines(
   const half = islandWidth / 2 + 4;
   ctx.strokeStyle = 'rgba(214,150,255,0.9)';
   ctx.lineWidth = 2;
-  ctx.setLineDash([8, 6]);
+  ctx.setLineDash(GEM_DASH);
   for (const pl of match.players) {
     const cx = match.islandX(pl.index);
     ctx.beginPath(); ctx.moveTo(toX(cx - half), sy); ctx.lineTo(toX(cx + half), sy); ctx.stroke();
   }
-  ctx.setLineDash([]);
+  ctx.setLineDash(NO_DASH);
 }
 
 function drawGemAndChannel(
@@ -107,8 +208,10 @@ function drawGemAndChannel(
   const gx = toX(match.islandX(leader.index));
   const gy = toY(gemHeight + 3.4 + Math.sin(time * 2) * 0.15);
   const r = ppu * 0.9;
-  ctx.fillStyle = `rgba(200,120,255,${(0.25 + 0.1 * Math.sin(time * 3)).toFixed(3)})`;
+  ctx.globalAlpha = 0.25 + 0.1 * Math.sin(time * 3);
+  ctx.fillStyle = '#c878ff';
   ctx.beginPath(); ctx.arc(gx, gy, r * 1.6, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
   ctx.lineJoin = 'round';
   ctx.strokeStyle = '#3b1f5c';
   ctx.lineWidth = Math.max(1, ppu * 0.08);
