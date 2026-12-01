@@ -6,6 +6,7 @@ import { drawBoard } from './renderBoard';
 import type { FloatTexts } from './feedback';
 import { caveBackdrop, drawPit, drawTorches } from './cave';
 import { blinkAlpha } from './survivalHud';
+import { drawSceneryBack, drawSceneryFront, type SceneView } from './scenery';
 
 export interface View {
   cam: Cam; // câmera global (centro em unidades de mundo + altura vista)
@@ -30,13 +31,17 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
   const toY = (y: number) => h / 2 - (y + fx.shakeY - cam.y) * ppu;
 
   const cave = match.theme === 'cave';
+  // cenário do céu em pixel art (camadas com parallax); refY = câmera em repouso no início da partida
+  const scene: SceneView = { w, h, cam, ppu, toY, time: view.time, refY: p.viewHeight * 0.3 };
+  let sprites = false;
   if (cave) {
     // caverna: fundo em cache (gradiente + estalactites) e tochas/cristais com brilho em sprite
     ctx.drawImage(caveBackdrop(w, h), 0, 0, w, h);
     drawTorches(ctx, w, h, toX, toY, ppu, view.time);
   } else {
-    // céu (faixa de 1 px de largura, desenhada uma vez por altura e esticada)
-    ctx.drawImage(skyStrip(h), 0, 0, w, h);
+    sprites = drawSceneryBack(ctx, scene);
+    // sem os sprites ainda: céu antigo (faixa de 1 px de largura, desenhada uma vez por altura e esticada)
+    if (!sprites) ctx.drawImage(skyStrip(h), 0, 0, w, h);
   }
 
   // linhas de altura a cada 5 blocos (tracejado e números vêm de sprites em cache:
@@ -55,7 +60,7 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
 
   if (cave) {
     drawPit(ctx, w, h, toX, toY, ppu, view.time);
-  } else {
+  } else if (!sprites) {
     // água
     const waterY = toY(-1.4);
     ctx.fillStyle = '#4a5fb8';
@@ -73,6 +78,8 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
     const islandAlpha = sv ? blinkAlpha(sv.states[pl.index].invuln, view.time) : 1;
     drawBoard(ctx, h, pl.board, toX, toY, ppu, view, fx, match.islandX(pl.index), match.theme, islandAlpha);
   }
+  // faixas da frente do mar: cobrem o pé das ilhas e as peças que caem na água
+  if (sprites) drawSceneryFront(ctx, scene);
 
   if (race) drawGemAndChannel(ctx, match, toX, toY, ppu, view.time, p.gemHeight);
 

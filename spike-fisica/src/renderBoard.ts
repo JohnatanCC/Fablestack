@@ -1,3 +1,4 @@
+import { drawIslandSprite } from './scenery';
 import type { Board, PieceData } from './board';
 import type { Body } from 'planck';
 import type { Effects } from './effects';
@@ -41,9 +42,12 @@ export function drawBoard(
   const cave = theme === 'cave';
   ctx.fillStyle = cave ? '#5d6068' : '#7b5a3c';
   if (islandAlpha !== 1) ctx.globalAlpha = islandAlpha;
-  ctx.fillRect(toX(-iw / 2), toY(0), iw * ppu, 2 * ppu);
-  ctx.fillStyle = cave ? '#b4bac6' : '#5fae4e';
-  ctx.fillRect(toX(-iw / 2), toY(0), iw * ppu, Math.max(2, ppu * 0.25));
+  // céu: ilha em sprite (PixelLab) quando carregada; senão, os retângulos antigos
+  if (cave || !drawIslandSprite(ctx, toX(-iw / 2), toY(0), iw, ppu)) {
+    ctx.fillRect(toX(-iw / 2), toY(0), iw * ppu, 2 * ppu);
+    ctx.fillStyle = cave ? '#b4bac6' : '#5fae4e';
+    ctx.fillRect(toX(-iw / 2), toY(0), iw * ppu, Math.max(2, ppu * 0.25));
+  }
   if (islandAlpha !== 1) ctx.globalAlpha = 1;
 
   // ilhas flutuantes (Terra arcana)
