@@ -38,6 +38,21 @@ export const DEFAULT_WEIGHTS: Weights = {
   height: 0.3, lost: 12, tilt: 4, residual: 2, roughness: 0.5, holes: 1.0, support: 0.8, gem: 1.5,
 };
 
+/**
+ * Pesos da IA na Sobrevivência: não persegue altura nem Gema, só evita perder peças. Ponto de
+ * partida (height 0.05, support 1.5): a hard perdia 1,5 vida por partida e era eliminada em 4/10
+ * (bancada `survival`, 5 sementes × 2 lados): a torre da hard chegava a ~26 de altura e, depois
+ * de uma maldição de ar por volta dos 2 min, soltava peças em sequência. Com height NEGATIVO
+ * (-0.15: prefere assentar baixo e largo) e support 2.5: 0,6 vida perdida por partida, hard
+ * eliminada 0/10 (easy 4/10), hard vence 9/10 e empata 1. Variantes testadas (vidas perdidas por
+ * partida / eliminações da hard em 10): height 0 + roughness 1 + residual 6 + tilt 10 + support
+ * 2.5 → 1.7/2; height -0.15 → 1.1/2; -0.3 → 1.5/4; -0.6 → 1.7/4; -0.08 → 0.9/2 (bateu os alvos
+ * por pouco); -0.15 com support 2.5 → 0.6/0.
+ */
+export const SAFE_WEIGHTS: Weights = {
+  height: -0.15, lost: 40, tilt: 6, residual: 3, roughness: 0.5, holes: 1.0, support: 2.5, gem: 0,
+};
+
 const DT = 1 / 30;
 const MAX_FALL_STEPS = Math.round(1.5 / DT); // espera a peça ser solta (no máx. 1,5 s)
 const SETTLE_STEPS = Math.round(1.0 / DT); // depois deixa assentar 1,0 s

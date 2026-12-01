@@ -153,7 +153,7 @@ export class AIController implements Controller {
     if (this.pending) {
       this.pending = false;
       const a = board.active!;
-      this.planner.start(board, def, { enchant: a.enchant, soap: a.soap }, this.profile.candidates, ctx.gemHeight);
+      this.planner.start(board, def, { enchant: a.enchant, soap: a.soap }, this.profile.candidates, ctx.gemHeight, ctx.weights);
       this.probeBody = a.body;
       steps -= START_COST_STEPS;
       if (this.planner.done) {

@@ -1,5 +1,6 @@
 import type { Board, Input } from './board';
 import type { Controls } from './input';
+import type { Weights } from './ai/evaluate';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
@@ -7,6 +8,8 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface MatchView {
   opponents: Board[];
   gemHeight: number;
+  /** pesos de nota da IA neste modo (ausente = DEFAULT_WEIGHTS) */
+  weights?: Weights;
   /** segundos até o relógio mágico compartilhado trocar a magia */
   timeToSwap: number;
   /**

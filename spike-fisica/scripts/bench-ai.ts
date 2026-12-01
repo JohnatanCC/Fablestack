@@ -6,8 +6,17 @@
  *      vários match.step só pensam no primeiro). Relata média, p95, p99 e máximo.
  *   2) força: 1v1 'hard' × 'easy', 5 sementes, gema a 20, orçamento por passos (determinístico:
  *      o resultado não depende da velocidade da máquina) — alvo: hard vence ≥ 4/5.
+ *   3) Sobrevivência (`survival`, só quando pedida): 5 sementes, 2:30 simulados, orçamento por passos.
+ *      Cada semente roda DUAS partidas, trocando os lados: na Match o jogador 0 eliminado encerra
+ *      a partida na hora, então com o hard no índice 0 só se mede o hard até ele cair e o easy
+ *      quase nunca é medido; com o easy no índice 0 vale o inverso. Juntas as 10 partidas medem
+ *      os dois de forma justa. Por partida imprime vencedor e motivo, vidas perdidas (eventos
+ *      lifeLost) e peças de pé de cada lado. Alvos sobre as 10 partidas: hard perde em média
+ *      ≤ 1 vida por partida; hard eliminado em ≤ 2 de 10 (= 1 de 5); hard eliminado no máximo
+ *      tantas vezes quanto o easy.
  * Sai com código 1 se algum alvo falhar.
- * Argumentos: `perf [easy|normal|hard]` ou `strength [time]` para rodar só uma parte.
+ * Argumentos: `perf [easy|normal|hard]`, `strength [time]` ou `survival` para rodar só uma parte
+ * (sem argumento: perf e strength).
  */
 import type { Board, Input } from '../src/board';
 import { DEFAULTS } from '../src/config';
@@ -143,13 +152,36 @@ const med = (xs: number[]) => {
   return `${((s[Math.floor(s.length / 2)] ?? 0) * 1000).toFixed(0)} ms`;
 };
 
+/** uma partida de Sobrevivência hard × easy; `hardFirst` põe o hard no índice 0 (o "humano" da Match) */
+function survivalGame(seed: number, hardFirst: boolean) {
+  return withSeed(seed, () => {
+    const hard = new AIController('hard', mulberry32(seed * 7 + 1), { budget: 'steps' });
+    const easy = new AIController('easy', mulberry32(seed * 7 + 2), { budget: 'steps' });
+    const [first, second] = hardFirst ? [hard, easy] : [easy, hard];
+    const m = new Match({ ...DEFAULTS }, { mode: 'survival', aiCount: 1, difficulty: 'easy' }, first, () => second);
+    const max = Math.round(200 / DT);
+    for (let f = 0; m.state === 'playing' && f < max; f++) m.step(DT);
+    const hi = hardFirst ? 0 : 1;
+    const st = m.survival!.states;
+    const lost = (i: number) => m.events.filter((e) => e.type === 'lifeLost' && e.player === i).length;
+    const side = (i: number) => ({ lost: lost(i), standing: m.players[i].board.standingPieces(), out: st[i].eliminated });
+    const r = m.result;
+    return {
+      winner: !r ? 'none' : r.winner === null ? 'empate' : r.winner === hi ? 'hard' : 'easy',
+      reason: r?.reason ?? 'sem fim',
+      hard: side(hi),
+      easy: side(1 - hi),
+    };
+  });
+}
+
 const which = process.argv[2];
 let failed = false;
 // `strength time`: duelos com o orçamento de relógio do jogo (diagnóstico; não é reproduzível).
 // SEEDS=1,2,3 muda as sementes dos duelos (padrão 1..5; alvo: hard vence ≥ 80%).
 const SEEDS = (process.env.SEEDS ?? '1,2,3,4,5').split(',').map(Number);
 const duelBudget = process.argv[3] === 'time' ? 'time' : 'steps';
-if (which !== 'strength') {
+if (which === undefined || which === 'perf') {
   const level = (process.argv[3] ?? 'normal') as Difficulty;
   console.log(`== desempenho: 3 IAs ${level}, 60 s simulados (gema 60) ==`);
   const r = perf(1234, 60, level);
@@ -162,7 +194,7 @@ if (which !== 'strength') {
   if (!ok) failed = true;
   console.log(`alvo (média ≤ 8, p95 ≤ 12): ${ok ? 'OK' : 'FALHOU'}`);
 }
-if (which !== 'perf') {
+if (which === undefined || which === 'strength') {
   console.log(`== força: hard × easy, gema 20, ${SEEDS.length} sementes, orçamento ${duelBudget === 'steps' ? 'por passos (determinístico)' : 'de relógio (NÃO reproduzível)'} ==`);
   let wins = 0;
   for (const seed of SEEDS) {
@@ -173,6 +205,31 @@ if (which !== 'perf') {
   const need = Math.ceil(0.8 * SEEDS.length);
   if (wins < need) failed = true;
   console.log(`hard venceu ${wins}/${SEEDS.length} (alvo ≥ ${need}): ${wins >= need ? 'OK' : 'FALHOU'}`);
+}
+if (which === 'survival') {
+  console.log(`== Sobrevivência: hard × easy, ${SEEDS.length} sementes × 2 lados, 2:30, orçamento por passos (determinístico) ==`);
+  let hardLost = 0, hardOut = 0, easyOut = 0, wins = 0, games = 0;
+  for (const seed of SEEDS) {
+    for (const hardFirst of [true, false]) {
+      const g = survivalGame(seed, hardFirst);
+      games++;
+      hardLost += g.hard.lost;
+      if (g.hard.out) hardOut++;
+      if (g.easy.out) easyOut++;
+      if (g.winner === 'hard') wins++;
+      const fmtSide = (x: { lost: number; standing: number; out: boolean }) =>
+        `vidas perdidas ${x.lost} de pé ${x.standing}${x.out ? ' ELIMINADO' : ''}`;
+      console.log(`semente ${seed} (hard no índice ${hardFirst ? 0 : 1}): vencedor ${g.winner} (${g.reason}) | hard ${fmtSide(g.hard)} | easy ${fmtSide(g.easy)}`);
+    }
+  }
+  const avgLost = hardLost / games;
+  const maxOut = Math.floor(games / 5);
+  const okLost = avgLost <= 1, okOut = hardOut <= maxOut, okRel = hardOut <= easyOut;
+  console.log(`hard: vidas perdidas por partida ${avgLost.toFixed(2)} (alvo ≤ 1): ${okLost ? 'OK' : 'FALHOU'}`);
+  console.log(`hard eliminado ${hardOut}/${games} (alvo ≤ ${maxOut}): ${okOut ? 'OK' : 'FALHOU'}`);
+  console.log(`hard eliminado ${hardOut} × easy eliminado ${easyOut} (hard ≤ easy): ${okRel ? 'OK' : 'FALHOU'}`);
+  console.log(`hard venceu ${wins}/${games} (informativo)`);
+  if (!(okLost && okOut && okRel)) failed = true;
 }
 if (failed) {
   console.log('ALVO FALHOU');

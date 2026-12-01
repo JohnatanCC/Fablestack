@@ -2,7 +2,7 @@ import type { Board } from '../board';
 import type { PieceDef } from '../pieces';
 import type { Element } from '../spells';
 import { listCandidates, type Candidate } from './candidates';
-import { score, Simulation, type SimResult } from './evaluate';
+import { DEFAULT_WEIGHTS, score, Simulation, type SimResult, type Weights } from './evaluate';
 import { cloneBoard } from './snapshot';
 
 /** distância mínima (blocos) entre o centro da peça planejada e a borda da ilha */
@@ -26,6 +26,7 @@ export class Planner {
   private def: PieceDef | null = null;
   private opts: { enchant: Element | null; soap: boolean } = { enchant: null, soap: false };
   private gemHeight = 0;
+  private weights: Weights = DEFAULT_WEIGHTS;
   private queue: Candidate[] = [];
   private next = 0;
   private results: RankedPlan[] = [];
@@ -36,10 +37,12 @@ export class Planner {
   private currentMs = 0;
   private stepTotal = 0;
 
-  start(board: Board, def: PieceDef, opts: { enchant: Element | null; soap: boolean }, n: number, gemHeight: number): void {
+  start(board: Board, def: PieceDef, opts: { enchant: Element | null; soap: boolean }, n: number, gemHeight: number,
+    weights: Weights = DEFAULT_WEIGHTS): void {
     this.def = def;
     this.opts = { ...opts };
     this.gemHeight = gemHeight;
+    this.weights = weights;
     // só jogadas com o centro da peça sobre a ilha: o perfil da nota só enxerga a ilha, então
     // peças penduradas para fora parecem "de graça" na simulação curta e caem depois
     const reach = board.p.islandWidth / 2 - ISLAND_MARGIN;
@@ -82,7 +85,7 @@ export class Planner {
       if (finished) {
         const r = this.current.result();
         this.slowest = Math.max(this.slowest, this.currentMs);
-        this.results.push({ c, r, s: score(r, this.gemHeight) });
+        this.results.push({ c, r, s: score(r, this.gemHeight, this.weights) });
         this.current = null;
         this.next++;
       }

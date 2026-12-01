@@ -148,6 +148,7 @@ export class Match {
       const ctx: MatchView = {
         opponents: this.players.filter((o) => o !== pl).map((o) => o.board),
         gemHeight: this.rules.gemHeight(this.p),
+        weights: this.rules.aiWeights,
         timeToSwap: this.p.spellInterval - this.magicCharge,
         mayThink: pl.controller.wantsToThink ? pl === thinker : true,
       };

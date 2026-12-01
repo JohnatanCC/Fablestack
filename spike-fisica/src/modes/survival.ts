@@ -1,5 +1,5 @@
 import type { Params } from '../config';
-import type { Weights } from '../ai/evaluate';
+import { SAFE_WEIGHTS, type Weights } from '../ai/evaluate';
 import type { Match, Player } from '../match';
 import type { Spell } from '../spells';
 import type { ModeRules, Theme } from './types';
@@ -25,7 +25,7 @@ export class SurvivalRules implements ModeRules {
   readonly id = 'survival' as const;
   readonly theme: Theme = 'cave';
   /** pesos da IA segura: definidos na Tarefa 4 (undefined = padrão) */
-  aiWeights?: Weights;
+  aiWeights: Weights = SAFE_WEIGHTS;
 
   timeLeft = SURVIVAL_TIME;
   states: SurvivorState[] = [];
