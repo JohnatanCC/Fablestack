@@ -29,9 +29,6 @@ export const DEFAULTS = {
   viewHeight: 24,
   cameraSmooth: 0.8,
   gemHeight: 30,
-  raceMode: 1, // 1 = corrida, 0 = treino (botão do painel)
-  aiCount: 1, // 1–3 IAs (botão do painel)
-  aiDifficulty: 1, // 0 fácil, 1 normal, 2 difícil (botão do painel)
 };
 
 export type Params = typeof DEFAULTS;
@@ -84,7 +81,7 @@ export function loadParams(): Params {
   try {
     const raw = localStorage.getItem(STORAGE);
     if (raw) {
-      // só chaves conhecidas: valores antigos (raceMode, aiCount, aiDifficulty) são descartados
+      // só chaves conhecidas: chaves antigas ou desconhecidas são descartadas
       const saved = JSON.parse(raw) as Record<string, unknown>;
       const p: Params = { ...DEFAULTS };
       for (const k of Object.keys(DEFAULTS) as ParamKey[]) {

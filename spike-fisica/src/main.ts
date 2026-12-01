@@ -264,17 +264,21 @@ sfxVol.addEventListener('input', () => {
 $('b-sfx').onclick = () => { sfx.muted = !sfx.muted; syncSfxControls(); };
 syncSfxControls();
 // clique nos botões do painel (depois dos handlers, para o stopAll do reiniciar não cortá-lo)
-document.querySelectorAll<HTMLElement>('#panel button, #panel-toggle').forEach((btn) =>
+document.querySelectorAll<HTMLElement>('#panel button:not(#b-menu), #panel-toggle').forEach((btn) =>
   btn.addEventListener('click', () => setTimeout(() => playSfx('click', { priority: 2 }), 0)));
 
 // lobby: "Jogar" lembra a escolha, reinicia a partida e fecha (o toque libera o áudio)
 const lobby = new Lobby(lobbyRoot, (choice) => {
   saveChoice(localStorage, choice);
+  paused = false;
+  toggleBtn('b-pause', false, 'Pausar');
   restartMatch(choice);
   lobby.close();
   sfx.unlock();
 });
 const openMenu = () => {
+  paused = false;
+  toggleBtn('b-pause', false, 'Pausar');
   stopSfx();
   music.stop();
   lobby.open();
@@ -525,7 +529,8 @@ function frame(now: number) {
   } else if (match.survival && match.state === 'playing') {
     musicIntense = survivalIntense(match.survival.timeLeft, match.survival.states[0].lives);
   } else musicIntense = false;
-  music.setIntense(musicIntense);
+  // com o lobby aberto a música já foi parada: não recalcula nem religa a faixa frenética
+  if (!lobby.isOpen) music.setIntense(musicIntense);
   music.update(elapsed);
 
   if (pixelMode) {
