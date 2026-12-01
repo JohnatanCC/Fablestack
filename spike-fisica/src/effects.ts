@@ -285,14 +285,14 @@ export class Effects {
     }
   }
 
-  /** peça que some no escuro da caverna: poeira de pedra subindo do buraco + clarão vermelho */
+  /** peça engolida pelas chamas do abismo: labareda azul subindo + clarão ciano (redFlash: nome antigo) */
   private stoneDust(x: number) {
     this.redFlash = 1;
     for (let i = 0; i < 14; i++) {
       const max = 0.5 + Math.random() * 0.4;
       this.puffs.push({
-        x: x + (Math.random() - 0.5) * 1, y: SEA_Y, vx: (Math.random() - 0.5) * 2.5, vy: 1 + Math.random() * 3, life: max, max,
-        size: 0.16 + Math.random() * 0.12, color: i % 3 === 0 ? '120,96,86' : '165,165,172', gravity: 4, grow: true,
+        x: x + (Math.random() - 0.5) * 1, y: SEA_Y, vx: (Math.random() - 0.5) * 1.6, vy: 2 + Math.random() * 3.5, life: max, max,
+        size: 0.16 + Math.random() * 0.12, color: i % 3 === 0 ? '235,252,255' : i % 3 === 1 ? '110,235,255' : '60,130,240', gravity: -1.5, grow: false,
       });
     }
   }

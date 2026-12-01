@@ -6,6 +6,7 @@ import type { Beams } from './beam';
 import { drawBoard } from './renderBoard';
 import type { FloatTexts } from './feedback';
 import { caveBackdrop, drawPit, drawTorches } from './cave';
+import { drawCaveBack, drawCaveFront } from './caveScenery';
 import { blinkAlpha } from './survivalHud';
 import { drawSceneryBack, drawSceneryFront, type SceneView } from './scenery';
 
@@ -39,9 +40,12 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
   const scene: SceneView = { w, h, cam, ppu, toY, time: view.time, refY: cam.viewHeight * 0.3 };
   let sprites = false;
   if (cave) {
-    // caverna: fundo em cache (gradiente + estalactites) e tochas/cristais com brilho em sprite
-    ctx.drawImage(caveBackdrop(w, h), 0, 0, w, h);
-    drawTorches(ctx, w, h, toX, toY, ppu, view.time);
+    // caverna em pixel art (abismo do Fátuo); enquanto os sprites não carregam, o fundo antigo em código
+    sprites = drawCaveBack(ctx, scene);
+    if (!sprites) {
+      ctx.drawImage(caveBackdrop(w, h), 0, 0, w, h);
+      drawTorches(ctx, w, h, toX, toY, ppu, view.time);
+    }
   } else {
     sprites = drawSceneryBack(ctx, scene);
     // sem os sprites ainda: céu antigo (faixa de 1 px de largura, desenhada uma vez por altura e esticada)
@@ -63,7 +67,7 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
   if (cave) ctx.globalAlpha = 1;
 
   if (cave) {
-    drawPit(ctx, w, h, toX, toY, ppu, view.time);
+    if (!sprites) drawPit(ctx, w, h, toX, toY, ppu, view.time);
   } else if (!sprites) {
     // água
     const waterY = toY(-1.4);
@@ -83,7 +87,8 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
     drawBoard(ctx, h, pl.board, toX, toY, ppu, view, fx, match.islandX(pl.index), match.theme, islandAlpha);
   }
   // faixas da frente do mar: cobrem o pé das ilhas e as peças que caem na água
-  if (sprites) drawSceneryFront(ctx, scene);
+  // (na caverna: estacas e chamas do abismo)
+  if (sprites) (cave ? drawCaveFront : drawSceneryFront)(ctx, scene);
 
   if (race) drawGemAndChannel(ctx, match, toX, toY, ppu, view.time, p.gemHeight);
 
@@ -104,10 +109,10 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
     ctx.fillRect(0, 0, w, h);
     ctx.globalAlpha = 1;
   }
-  // clarão vermelho (peça perdida na caverna): como o do raio, só que vermelho e mais fraco
+  // clarão azul (peça engolida pelas chamas do abismo): como o do raio, só que ciano e mais fraco
   if (fx.redFlash > 0) {
-    ctx.globalAlpha = fx.redFlash * 0.3;
-    ctx.fillStyle = '#ff2a2a';
+    ctx.globalAlpha = fx.redFlash * 0.22;
+    ctx.fillStyle = '#4fd8ff';
     ctx.fillRect(0, 0, w, h);
     ctx.globalAlpha = 1;
   }

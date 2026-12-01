@@ -1,0 +1,406 @@
+// Cenário do tema 'cave' (Sobrevivência) em pixel art do PixelLab: o abismo do Fátuo, 32 px por bloco.
+// De trás para a frente: parede azul da caverna, lado de fora no topo (céu escuro, lua, fumaça), fósseis
+// gigantes desbotados e desfocados, serras de pedra, presas de osso com fogo azul em duas fileiras,
+// morcegos-esqueleto, estalactites emoldurando o topo da tela; depois das torres: estacas, chamas azuis
+// animadas (7 quadros) com brilho magenta por baixo e estacas grandes em primeiro plano.
+// Cada camada tem um fator de parallax f: 1 = presa ao mundo, 0 = presa à tela.
+// Tudo que é pesado (tintas, degradês, desfoque, ampliações) é feito uma vez ao carregar; por quadro só
+// há drawImage e fillRect, sem gradiente novo.
+
+import { PIT_Y } from './cave';
+import type { SceneView } from './scenery';
+
+/** px de sprite por bloco */
+const PX = 32;
+/** altura (blocos) em que a caverna termina e começa o céu de fora */
+export const CAVE_TOP = 30;
+/** parallax da borda entre a caverna e o lado de fora */
+const TOP_F = 0.8;
+/** blocos de céu à mostra para o lado de fora contar como totalmente aberto */
+const OPEN_RAMP = 5;
+/** subida da câmera (blocos) em que o parallax do chão para de crescer (como o mar do céu) */
+const GROUND_RISE = 2.5;
+
+/** azul da parede (véu azulado das camadas de fundo) e escuro do abismo */
+const WALL: [number, number, number] = [70, 84, 190];
+const DEEP: [number, number, number] = [28, 22, 78];
+
+const FLAME_FRAMES = 7;
+const FLAME_W = 188;
+const FLAME_H = 63;
+const BAT_FRAMES = 10;
+const BAT_PX = 64;
+
+/**
+ * Quanto do lado de fora aparece (0 = caverna fechada, 1 = céu bem à mostra) para a câmera em camY
+ * com viewHeight blocos de altura. Segue a mesma conta do desenho: a borda fica em CAVE_TOP e anda
+ * com parallax TOP_F a partir da câmera em repouso (0,3 da altura da vista).
+ */
+export function caveOpen(camY: number, viewHeight: number): number {
+  const edge = topY(viewHeight) + (camY - viewHeight * 0.3) * (1 - TOP_F);
+  const k = (camY + viewHeight / 2 - edge) / OPEN_RAMP;
+  return k <= 0 ? 0 : k >= 1 ? 1 : k;
+}
+
+/** vista (blocos) para a qual CAVE_TOP foi pensado */
+const BASE_VIEW = 24;
+/**
+ * Altura da borda para uma vista de viewHeight blocos: com a câmera afastada (mais jogadores) a tela
+ * mostra mais para cima, então a borda sobe junto e a caverna continua fechada no começo da partida.
+ */
+function topY(viewHeight: number) {
+  return CAVE_TOP + Math.max(0, viewHeight - BASE_VIEW) * 0.8;
+}
+
+// ---------- carregamento ----------
+const FILES = [
+  'caverna/base', 'caverna/estacas', 'caverna/estalactites', 'caverna/presa-a', 'caverna/presa-b', 'caverna/presa-c',
+  'caverna/fossil-cranio', 'caverna/fossil-espinha', 'caverna/fossil-garra', 'caverna/chamas', 'caverna/morcego',
+  'cenario/nuvem-longa', 'cenario/nuvem-g1',
+] as const;
+type Name = (typeof FILES)[number];
+const img = new Map<Name, HTMLImageElement>();
+let loaded = 0;
+if (typeof Image !== 'undefined') {
+  for (const f of FILES) {
+    const im = new Image();
+    im.onload = () => loaded++;
+    im.src = `${import.meta.env.BASE_URL}sprites/${f}.png`;
+    img.set(f, im);
+  }
+}
+export function caveReady() {
+  return loaded === FILES.length;
+}
+
+type Src = CanvasImageSource & { width: number; height: number };
+
+/** cópia com uma tinta por cima (só onde há pixel), ampliada e/ou desfocada: feita uma vez */
+function layer(src: Src, k: number, color: [number, number, number], scale = 1, blur = 0): HTMLCanvasElement {
+  const pad = Math.ceil(blur * 2);
+  const c = document.createElement('canvas');
+  c.width = Math.round(src.width * scale) + pad * 2;
+  c.height = Math.round(src.height * scale) + pad * 2;
+  const g = c.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  if (blur > 0) g.filter = `blur(${blur}px)`;
+  g.drawImage(src, pad, pad, src.width * scale, src.height * scale);
+  g.filter = 'none';
+  if (k > 0) {
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = `rgba(${color[0]},${color[1]},${color[2]},${k})`;
+    g.fillRect(0, 0, c.width, c.height);
+  }
+  return c;
+}
+
+/** faixa de 1 px de largura com um degradê vertical */
+function gradStrip(h: number, stops: [number, string][]): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 1;
+  c.height = h;
+  const g = c.getContext('2d')!;
+  const gr = g.createLinearGradient(0, 0, 0, h);
+  for (const [p, col] of stops) gr.addColorStop(p, col);
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 1, h);
+  return c;
+}
+
+function hash(i: number) {
+  const s = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** azul dos patamares distantes */
+const FAR: [number, number, number] = [80, 102, 210];
+const TERRACE_FADE = 150;
+/** patamar: a serra em cima e, embaixo dela, a rocha se desfazendo na névoa da parede */
+function terrace(ridge: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = ridge.width;
+  c.height = ridge.height + TERRACE_FADE;
+  const g = c.getContext('2d')!;
+  const fade = g.createLinearGradient(0, ridge.height - 4, 0, c.height);
+  fade.addColorStop(0, `rgba(${FAR[0]},${FAR[1]},${FAR[2]},0.9)`);
+  fade.addColorStop(1, `rgba(${FAR[0]},${FAR[1]},${FAR[2]},0)`);
+  g.fillStyle = fade;
+  g.fillRect(0, ridge.height - 4, c.width, TERRACE_FADE + 4);
+  g.drawImage(ridge, 0, 0);
+  return c;
+}
+
+/** lua crescente em pixels grandes, com um halo */
+function buildMoon(): HTMLCanvasElement {
+  const S = 96, P = 3;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const halo = g.createRadialGradient(S / 2, S / 2, 6, S / 2, S / 2, S / 2);
+  halo.addColorStop(0, 'rgba(150,210,255,0.45)');
+  halo.addColorStop(1, 'rgba(150,210,255,0)');
+  g.fillStyle = halo;
+  g.fillRect(0, 0, S, S);
+  for (let y = 0; y < S; y += P) for (let x = 0; x < S; x += P) {
+    const dx = x + P / 2 - S / 2, dy = y + P / 2 - S / 2;
+    const inside = dx * dx + dy * dy < 19 * 19;
+    const cut = (dx - 9) * (dx - 9) + (dy + 5) * (dy + 5) < 17 * 17;
+    if (inside && !cut) {
+      g.fillStyle = dx * dx + dy * dy < 15 * 15 ? '#eafcff' : '#9fe6ff';
+      g.fillRect(x, y, P, P);
+    }
+  }
+  return c;
+}
+
+interface Built {
+  wall: HTMLCanvasElement;
+  sky: HTMLCanvasElement;
+  light: HTMLCanvasElement;
+  moon: HTMLCanvasElement;
+  smoke: HTMLCanvasElement[];
+  rim: HTMLCanvasElement;
+  far: HTMLCanvasElement;
+  tusksFar: HTMLCanvasElement[];
+  fossils: HTMLCanvasElement[];
+  ridge: HTMLCanvasElement;
+  tusksBack: HTMLCanvasElement[];
+  tusksFront: HTMLCanvasElement[];
+  ceiling: HTMLCanvasElement;
+  stakesBack: HTMLCanvasElement;
+  stakesNear: HTMLCanvasElement;
+  flamesBack: HTMLCanvasElement;
+  ember: HTMLCanvasElement;
+  deep: HTMLCanvasElement;
+}
+let built: Built | null = null;
+
+function build(): Built {
+  const g = (n: Name) => img.get(n)!;
+  const tusks = [g('caverna/presa-a'), g('caverna/presa-b'), g('caverna/presa-c')];
+  return {
+    // parede: violeta fundo embaixo, azul no meio, azul mais claro e enevoado em cima
+    wall: gradStrip(256, [[0, '#4a60cc'], [0.5, '#4458c4'], [0.8, '#3a3aa4'], [1, '#33288a']]),
+    sky: gradStrip(128, [[0, '#0e1238'], [0.6, '#1c2a6a'], [1, '#34509c']]),
+    // claridade fria que entra pela boca da caverna
+    light: gradStrip(128, [[0, 'rgba(150,210,255,0.55)'], [1, 'rgba(150,210,255,0)']]),
+    moon: buildMoon(),
+    smoke: [layer(g('cenario/nuvem-longa'), 0.72, [58, 70, 140]), layer(g('cenario/nuvem-g1'), 0.8, [44, 54, 120])],
+    rim: layer(g('caverna/estacas'), 0.9, [71, 92, 200], 2),
+    far: terrace(layer(g('caverna/estacas'), 0.86, FAR, 1.5)),
+    tusksFar: tusks.map((t) => layer(t, 0.74, FAR)),
+    fossils: [
+      layer(g('caverna/fossil-cranio'), 0.72, WALL, 2.5, 1.2),
+      layer(g('caverna/fossil-espinha'), 0.76, WALL, 2.5, 1.2),
+      layer(g('caverna/fossil-garra'), 0.74, WALL, 2.5, 1.2),
+    ],
+    ridge: layer(g('caverna/estacas'), 0.62, WALL, 1.5),
+    tusksBack: tusks.map((t) => layer(t, 0.55, WALL, 1.5)),
+    tusksFront: tusks.map((t) => layer(t, 0.16, WALL)),
+    ceiling: layer(g('caverna/estalactites'), 0.18, DEEP, 1.5),
+    stakesBack: layer(g('caverna/estacas'), 0.28, DEEP),
+    stakesNear: layer(g('caverna/estacas'), 0.5, DEEP, 1.5, 0.8),
+    flamesBack: layer(g('caverna/chamas'), 0.4, [40, 60, 200]),
+    // brilho magenta/vermelho que sobe do fundo, por trás das chamas
+    ember: gradStrip(64, [[0, 'rgba(255,60,150,0)'], [1, 'rgba(255,60,150,0.5)']]),
+    deep: gradStrip(64, [[0, '#78f0ff'], [0.25, '#2f8fe8'], [0.6, '#3a2ea0'], [1, '#1c164e']]),
+  };
+}
+
+// ---------- geometria ----------
+/** y de tela de um ponto Y (blocos) numa camada com parallax f */
+function py(v: SceneView, Y: number, f: number) {
+  return v.toY(Y + (v.cam.y - v.refY) * (1 - f));
+}
+/** igual a py para o que fica apoiado no chão do abismo: o parallax para de crescer em GROUND_RISE */
+function pyGround(v: SceneView, Y: number, f: number) {
+  return v.toY(Y + Math.min(v.cam.y - v.refY, GROUND_RISE) * (1 - f));
+}
+
+/** repete uma imagem na horizontal pela tela toda; base = y de tela da borda de baixo */
+function tileRow(ctx: CanvasRenderingContext2D, v: SceneView, src: CanvasImageSource, sx: number, sw: number, sh: number, base: number, f: number, extra = 0) {
+  const k = v.ppu / PX;
+  const tw = sw * k;
+  const off = -(((v.cam.x * f * v.ppu + extra * k) % tw) + tw) % tw;
+  for (let x = off - tw; x < v.w; x += tw) ctx.drawImage(src, sx, 0, sw, sh, Math.floor(x), Math.floor(base - sh * k), Math.ceil(tw) + 1, Math.ceil(sh * k));
+}
+
+/** objetos soltos repetidos a cada `period` blocos */
+function scatter(ctx: CanvasRenderingContext2D, v: SceneView, src: HTMLCanvasElement, period: number, phase: number, base: number, f: number) {
+  const k = v.ppu / PX;
+  if (base - src.height * k > v.h || base < 0) return;
+  const pw = period * v.ppu;
+  const shift = v.cam.x * f * v.ppu;
+  const start = Math.floor((shift - phase * v.ppu - v.w / 2 - (src.width * k) / 2) / pw);
+  for (let n = start; ; n++) {
+    const x = v.w / 2 + n * pw + phase * v.ppu - shift - (src.width * k) / 2;
+    if (x > v.w) break;
+    ctx.drawImage(src, Math.floor(x), Math.floor(base - src.height * k), Math.ceil(src.width * k), Math.ceil(src.height * k));
+  }
+}
+
+/** [fóssil, período (blocos), fase, base (blocos acima do buraco), parallax] */
+const FOSSILS: [number, number, number, number, number][] = [
+  [0, 64, 9, 5, 0.22],
+  [1, 58, -15, 1.5, 0.26],
+  [2, 72, 30, 0.5, 0.3],
+  [1, 80, 34, 17, 0.2],
+  [0, 96, -38, 24, 0.18],
+];
+/** patamares de pedra distantes pela altura da caverna: [altura acima do buraco, parallax, deslocamento] */
+const TERRACES: [number, number, number][] = [[10, 0.34, 60], [19, 0.28, 210], [27, 0.24, 130]];
+/** [presa, período, fase, parallax] */
+const TUSKS_BACK: [number, number, number][] = [[0, 13, 2], [1, 17, 8], [2, 11, -3]];
+const TUSKS_FRONT: [number, number, number][] = [[1, 19, 5], [0, 23, -8], [2, 29, 12]];
+
+/** morcegos: cada um cruza a tela de tempos em tempos, em altura e sentido sorteados a cada passagem */
+function drawBats(ctx: CanvasRenderingContext2D, v: SceneView) {
+  const sheet = img.get('caverna/morcego')!;
+  const size = v.ppu * 2;
+  const periods = [15, 23, 34];
+  const cross = 9;
+  for (let i = 0; i < periods.length; i++) {
+    const t = v.time + i * 6.1;
+    const cycle = Math.floor(t / periods[i]);
+    const u = (t - cycle * periods[i]) / cross;
+    if (u > 1) continue;
+    const right = hash(cycle * 3 + i) > 0.5;
+    const x = right ? -size + u * (v.w + 2 * size) : v.w + size - u * (v.w + 2 * size);
+    const y = v.h * (0.12 + hash(cycle + i * 11) * 0.42) + Math.sin(u * 14 + i) * 0.6 * v.ppu;
+    const frame = Math.floor(v.time * 12 + i * 3) % BAT_FRAMES;
+    ctx.drawImage(sheet, frame * BAT_PX, 0, BAT_PX, BAT_PX, Math.round(x - size / 2), Math.round(y - size / 2), size, size);
+  }
+}
+
+/** fundo da caverna, até antes das torres. false se os sprites ainda não carregaram */
+export function drawCaveBack(ctx: CanvasRenderingContext2D, v: SceneView): boolean {
+  if (!caveReady()) return false;
+  const b = built ?? (built = build());
+  const k = v.ppu / PX;
+  const prev = ctx.imageSmoothingEnabled;
+  // fundo já é desfocado/degradê: suavização barata basta
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'low';
+
+  // parede
+  ctx.drawImage(b.wall, 0, 0, v.w, v.h);
+
+  // lado de fora: tudo acima da borda (céu, lua, fumaça) e a crista de pedra recortada contra o céu
+  const open = caveOpen(v.cam.y, v.cam.viewHeight);
+  const edge = py(v, topY(v.cam.viewHeight), TOP_F);
+  if (edge > 0) {
+    ctx.drawImage(b.sky, 0, 0, v.w, Math.ceil(edge));
+    const ms = 4 * v.ppu;
+    ctx.drawImage(b.moon, v.w * 0.62 - ms / 2, edge - 7.5 * v.ppu - ms / 2, ms, ms);
+    for (let i = 0; i < 5; i++) {
+      const s = b.smoke[i % 2];
+      const sw = s.width * k * 1.6, sh = s.height * k * 1.6;
+      const span = v.w + sw;
+      const x = ((((hash(i) * span + v.time * (6 + i * 2) * k - v.cam.x * 0.3 * v.ppu) % span) + span) % span) - sw;
+      const y = edge - (4 + i * 2.3) * v.ppu - sh / 2;
+      if (y + sh < 0 || y > edge) continue;
+      ctx.globalAlpha = 0.75;
+      ctx.drawImage(s, Math.floor(x), Math.floor(y), sw, sh);
+    }
+    ctx.globalAlpha = 1;
+    tileRow(ctx, v, b.rim, 0, b.rim.width, b.rim.height, edge + 1.2 * v.ppu, TOP_F * 0.6);
+  }
+
+  // fósseis gigantes, desbotados e fora de foco
+  for (const [i, period, phase, Y, f] of FOSSILS) scatter(ctx, v, b.fossils[i], period, phase, py(v, PIT_Y + Y, f), f);
+
+  // patamares distantes com presas, para a caverna não ficar vazia quando a torre sobe
+  for (let t = 0; t < TERRACES.length; t++) {
+    const [Y, f, extra] = TERRACES[t];
+    const base = py(v, PIT_Y + Y, f);
+    const top = base - (b.far.height - TERRACE_FADE) * k;
+    if (base < -8 * v.ppu || top > v.h || base < edge + 2 * v.ppu) {
+      // fora da tela, ou já do lado de fora da caverna
+    } else {
+      for (let i = 0; i < 3; i++) scatter(ctx, v, b.tusksFar[(i + t) % 3], 14 + i * 5 + t * 3, i * 6 - t * 4, base - 1.2 * v.ppu, f);
+      tileRow(ctx, v, b.far, 0, b.far.width, b.far.height, base + TERRACE_FADE * k, f, extra);
+    }
+  }
+
+  // serra de pedra e presas de trás
+  ctx.imageSmoothingEnabled = k < 1;
+  ctx.imageSmoothingQuality = 'high';
+  tileRow(ctx, v, b.ridge, 0, b.ridge.width, b.ridge.height, pyGround(v, PIT_Y - 1.4, 0.45), 0.45, 70);
+  for (const [i, period, phase] of TUSKS_BACK) scatter(ctx, v, b.tusksBack[i], period, phase, pyGround(v, PIT_Y - 1.2, 0.55), 0.55);
+  // presas da frente, nítidas
+  for (const [i, period, phase] of TUSKS_FRONT) scatter(ctx, v, b.tusksFront[i], period, phase, pyGround(v, PIT_Y - 1.6, 0.8), 0.8);
+
+  drawBats(ctx, v);
+
+  // claridade de fora e estalactites emoldurando o topo (somem para cima quando a caverna abre)
+  if (open > 0) {
+    ctx.globalAlpha = open * 0.6;
+    ctx.drawImage(b.light, 0, 0, v.w, v.h * 0.6);
+    ctx.globalAlpha = 1;
+  }
+  if (open < 1) {
+    const ch = b.ceiling.height * k;
+    tileRow(ctx, v, b.ceiling, 0, b.ceiling.width, b.ceiling.height, ch * (1 - open * 1.2) - 0.25 * v.ppu, 0.9);
+  }
+  ctx.imageSmoothingEnabled = prev;
+  return true;
+}
+
+/** chão do abismo por cima do pé das bases e das peças que caem: estacas, chamas e primeiro plano */
+export function drawCaveFront(ctx: CanvasRenderingContext2D, v: SceneView) {
+  if (!built) return;
+  const b = built;
+  const k = v.ppu / PX;
+  const prev = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = k < 1;
+  ctx.imageSmoothingQuality = 'high';
+  const frame = Math.floor(v.time * 9) % FLAME_FRAMES;
+  const sway = Math.sin(v.time * 1.7) * 0.05;
+
+  // estacas de trás e a fileira de chamas mais funda (mais escura, defasada)
+  tileRow(ctx, v, b.stakesBack, 0, b.stakesBack.width, b.stakesBack.height, pyGround(v, PIT_Y - 3.1, 0.85), 0.85, 150);
+  const backBase = pyGround(v, PIT_Y - 2.7 + sway, 0.92);
+  tileRow(ctx, v, b.flamesBack, ((frame + 3) % FLAME_FRAMES) * FLAME_W, FLAME_W, FLAME_H, backBase, 0.92, 94);
+
+  // chamas principais, presas ao mundo (não sobem com a câmera), e o fundo que se apaga para baixo
+  const base = pyGround(v, PIT_Y - 3.3 - sway, 1);
+  if (base - FLAME_H * k < v.h) {
+    tileRow(ctx, v, img.get('caverna/chamas')!, frame * FLAME_W, FLAME_W, FLAME_H, base, 1);
+    if (base < v.h) {
+      ctx.drawImage(b.deep, 0, Math.floor(base) - 1, v.w, Math.max(v.h - base + 2, 6 * v.ppu));
+      ctx.drawImage(b.ember, 0, Math.floor(base) - 1, v.w, 3.5 * v.ppu);
+    }
+  }
+  // estacas grandes e escuras em primeiro plano, levemente fora de foco
+  const near = pyGround(v, PIT_Y - 4.6, 1.3);
+  if (near - b.stakesNear.height * k < v.h) {
+    ctx.imageSmoothingEnabled = true;
+    tileRow(ctx, v, b.stakesNear, 0, b.stakesNear.width, b.stakesNear.height, near + b.stakesNear.height * k * 0.55, 1.3, 40);
+    const bottom = near + b.stakesNear.height * k * 0.55;
+    if (bottom < v.h) {
+      ctx.fillStyle = '#231c5a';
+      ctx.fillRect(0, Math.floor(bottom) - 1, v.w, v.h - bottom + 2);
+    }
+  }
+  ctx.imageSmoothingEnabled = prev;
+}
+
+/** base da torre (rocha suspensa por ossos): o topo plano (linha 0 do sprite) fica no chão das peças */
+export function drawCaveBase(
+  ctx: CanvasRenderingContext2D,
+  x0: number, // tela: borda esquerda da ilha (y = 0)
+  y0: number, // tela: chão da ilha
+  islandWidth: number,
+  ppu: number,
+): boolean {
+  if (!caveReady()) return false;
+  const im = img.get('caverna/base')!;
+  const k = ppu / PX;
+  const sx = (islandWidth * PX) / 192; // o sprite (197 px) foi feito para 6 blocos
+  const prev = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = k * sx < 1;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(im, x0 - 2.5 * k * sx, y0, im.width * k * sx, im.height * k);
+  ctx.imageSmoothingEnabled = prev;
+  return true;
+}
