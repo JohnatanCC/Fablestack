@@ -27,7 +27,7 @@ export function greyOf(c: string): string {
   let g = greyCache.get(c);
   if (g === undefined) {
     let r = 128, gr = 128, b = 128, a = 1;
-    const m = /^rgba?(([^)]*))$/.exec(c);
+    const m = /^rgba?\(([^)]*)\)$/.exec(c);
     if (m) {
       const p = m[1].split(',').map(Number);
       [r, gr, b] = p;
