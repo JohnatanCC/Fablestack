@@ -24,7 +24,7 @@ export interface SurvivorState {
 export class SurvivalRules implements ModeRules {
   readonly id = 'survival' as const;
   readonly theme: Theme = 'cave';
-  /** pesos da IA segura: definidos na Tarefa 4 (undefined = padrão) */
+  /** pesos da IA segura (SAFE_WEIGHTS): não persegue altura, só evita perder peças */
   aiWeights: Weights = SAFE_WEIGHTS;
 
   timeLeft = SURVIVAL_TIME;

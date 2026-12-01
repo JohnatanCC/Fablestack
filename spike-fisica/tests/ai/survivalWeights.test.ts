@@ -15,6 +15,12 @@ describe('SAFE_WEIGHTS', () => {
     const tall = { ...base, heightGain: 4, lost: 1 };
     expect(score(safe, Infinity, SAFE_WEIGHTS)).toBeGreaterThan(score(tall, Infinity, SAFE_WEIGHTS));
   });
+
+  it("sem perdas, prefere o resultado mais baixo (height negativo)", () => {
+    const low = { ...base, heightGain: 1, lost: 0 };
+    const high = { ...base, heightGain: 4, lost: 0 };
+    expect(score(low, Infinity, SAFE_WEIGHTS)).toBeGreaterThan(score(high, Infinity, SAFE_WEIGHTS));
+  });
 });
 
 describe('Match -> MatchView.weights', () => {
