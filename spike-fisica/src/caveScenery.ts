@@ -115,17 +115,27 @@ function hash(i: number) {
 /** azul dos patamares distantes */
 const FAR: [number, number, number] = [80, 102, 210];
 const TERRACE_FADE = 150;
+const RANGE_FADE = 260;
+/**
+ * serras do fundo, da mais distante para a mais próxima:
+ * [ampliação, desfoque (px), cor, força da tinta, parallax, base (blocos acima do buraco), deslocamento]
+ */
+const RANGES: [number, number, [number, number, number], number, number, number, number][] = [
+  [4.2, 2.2, [124, 164, 244], 0.94, 0.14, -1.5, 0],
+  [3.1, 1.4, [100, 134, 236], 0.9, 0.22, -1.6, 420],
+  [2.2, 0.7, [78, 100, 216], 0.84, 0.32, -1.7, 150],
+];
 /** patamar: a serra em cima e, embaixo dela, a rocha se desfazendo na névoa da parede */
-function terrace(ridge: HTMLCanvasElement): HTMLCanvasElement {
+function terrace(ridge: HTMLCanvasElement, col: [number, number, number], fadeH: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = ridge.width;
-  c.height = ridge.height + TERRACE_FADE;
+  c.height = ridge.height + fadeH;
   const g = c.getContext('2d')!;
-  const fade = g.createLinearGradient(0, ridge.height - 4, 0, c.height);
-  fade.addColorStop(0, `rgba(${FAR[0]},${FAR[1]},${FAR[2]},0.9)`);
-  fade.addColorStop(1, `rgba(${FAR[0]},${FAR[1]},${FAR[2]},0)`);
+  const fade = g.createLinearGradient(0, ridge.height - 6, 0, c.height);
+  fade.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},0.92)`);
+  fade.addColorStop(1, `rgba(${col[0]},${col[1]},${col[2]},0)`);
   g.fillStyle = fade;
-  g.fillRect(0, ridge.height - 4, c.width, TERRACE_FADE + 4);
+  g.fillRect(0, ridge.height - 6, c.width, fadeH + 6);
   g.drawImage(ridge, 0, 0);
   return c;
 }
@@ -155,6 +165,8 @@ function buildMoon(): HTMLCanvasElement {
 
 interface Built {
   wall: HTMLCanvasElement;
+  ranges: HTMLCanvasElement[];
+  tusksHuge: HTMLCanvasElement[];
   sky: HTMLCanvasElement;
   light: HTMLCanvasElement;
   moon: HTMLCanvasElement;
@@ -179,22 +191,25 @@ function build(): Built {
   const g = (n: Name) => img.get(n)!;
   const tusks = [g('caverna/presa-a'), g('caverna/presa-b'), g('caverna/presa-c')];
   return {
-    // parede: violeta fundo embaixo, azul no meio, azul mais claro e enevoado em cima
-    wall: gradStrip(256, [[0, '#4a60cc'], [0.5, '#4458c4'], [0.8, '#3a3aa4'], [1, '#33288a']]),
+    // parede: teto mais escuro, névoa clara no meio (como luz ao fundo da caverna), violeta embaixo
+    wall: gradStrip(256, [[0, '#3443ae'], [0.3, '#4a66d2'], [0.58, '#5f8cec'], [0.82, '#4650c2'], [1, '#342a92']]),
+    // serras em profundidade: quanto mais longe, maior, mais clara e mais fora de foco
+    ranges: RANGES.map(([scale, blur, color, tint]) => terrace(layer(g('caverna/estacas'), tint, color, scale, blur), color, RANGE_FADE)),
+    tusksHuge: tusks.map((t) => layer(t, 0.82, [128, 160, 240], 2.6, 1.2)),
     sky: gradStrip(128, [[0, '#0e1238'], [0.6, '#1c2a6a'], [1, '#34509c']]),
     // claridade fria que entra pela boca da caverna
     light: gradStrip(128, [[0, 'rgba(150,210,255,0.55)'], [1, 'rgba(150,210,255,0)']]),
     moon: buildMoon(),
     smoke: [layer(g('cenario/nuvem-longa'), 0.72, [58, 70, 140]), layer(g('cenario/nuvem-g1'), 0.8, [44, 54, 120])],
     rim: layer(g('caverna/estacas'), 0.9, [71, 92, 200], 2),
-    far: terrace(layer(g('caverna/estacas'), 0.86, FAR, 1.5)),
+    far: terrace(layer(g('caverna/estacas'), 0.86, FAR, 1.5), FAR, TERRACE_FADE),
     tusksFar: tusks.map((t) => layer(t, 0.74, FAR)),
     fossils: [
       layer(g('caverna/fossil-cranio'), 0.72, WALL, 2.5, 1.2),
       layer(g('caverna/fossil-espinha'), 0.76, WALL, 2.5, 1.2),
       layer(g('caverna/fossil-garra'), 0.74, WALL, 2.5, 1.2),
     ],
-    ridge: layer(g('caverna/estacas'), 0.62, WALL, 1.5),
+    ridge: layer(g('caverna/estacas'), 0.5, [58, 56, 170], 1.5),
     tusksBack: tusks.map((t) => layer(t, 0.55, WALL, 1.5)),
     tusksFront: tusks.map((t) => layer(t, 0.16, WALL)),
     ceiling: layer(g('caverna/estalactites'), 0.18, DEEP, 1.5),
@@ -281,6 +296,17 @@ function drawBats(ctx: CanvasRenderingContext2D, v: SceneView, edge: number) {
   }
 }
 
+/** uma serra do fundo (com a rocha se desfazendo na névoa por baixo, para não aparecer um corte quando a câmera sobe) */
+function range(ctx: CanvasRenderingContext2D, v: SceneView, b: Built, i: number, k: number) {
+  const src = b.ranges[i];
+  const f = RANGES[i][4];
+  const base = py(v, PIT_Y + RANGES[i][5], f) + RANGE_FADE * k;
+  if (base < 0 || base - src.height * k > v.h) return;
+  // sem a margem transparente que o desfoque deixa nas laterais, para as cópias emendarem
+  const m = Math.ceil(RANGES[i][1] * 2) + 2;
+  tileRow(ctx, v, src, m, src.width - 2 * m, src.height, base, f, RANGES[i][6]);
+}
+
 /** fundo da caverna, até antes das torres. false se os sprites ainda não carregaram */
 export function drawCaveBack(ctx: CanvasRenderingContext2D, v: SceneView): boolean {
   if (!caveReady()) return false;
@@ -325,10 +351,14 @@ export function drawCaveBack(ctx: CanvasRenderingContext2D, v: SceneView): boole
     ctx.rect(0, edge, v.w, v.h - edge);
     ctx.clip();
   }
+  range(ctx, v, b, 0, k);
+  for (let i = 0; i < 3; i++) scatter(ctx, v, b.tusksHuge[i], 31 + i * 9, i * 13 - 7, py(v, PIT_Y - 1, 0.18), 0.18);
   for (const [i, period, phase, Y, f] of FOSSILS) {
     const base = py(v, PIT_Y + Y, f);
     if (insideCave(base, edge)) scatter(ctx, v, b.fossils[i], period, phase, base, f);
   }
+  range(ctx, v, b, 1, k);
+  range(ctx, v, b, 2, k);
   if (clip) ctx.restore();
 
   // patamares distantes com presas, para a caverna não ficar vazia quando a torre sobe
