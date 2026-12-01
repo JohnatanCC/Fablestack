@@ -311,28 +311,41 @@ export function drawMounted(
 /** brilho da cor da magia em volta do conjunto (e o halo extra da montaria) logo depois do disparo */
 function drawCastGlow(ctx: CanvasRenderingContext2D, m: MountDef, f: number, s: number, k: number, color: string, rx: number, ry: number) {
   const g = m.group;
-  const [r, gg, b] = hexRgb(color);
-  const cy = (-0.35 * 32 + ry) * s, R = 2.3 * 32 * s;
-  const glow = ctx.createRadialGradient(rx * s, cy, R * 0.1, rx * s, cy, R);
-  glow.addColorStop(0, `rgba(${r},${gg},${b},${0.5 * k})`);
-  glow.addColorStop(1, `rgba(${r},${gg},${b},0)`);
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(rx * s, cy, R, 0, Math.PI * 2);
-  ctx.fill();
+  const R = 2.3 * 32 * s;
+  const cy = (-0.35 * 32 + ry) * s;
+  ctx.save();
+  ctx.globalAlpha = 0.5 * k;
+  ctx.drawImage(glowSprite(hexRgb(color), 0.1), rx * s - R, cy - R, R * 2, R * 2);
   const h = m.castHalo;
-  if (!h) return;
-  // segue a cabeça pelo deslocamento da sela neste quadro
-  const hx = (g.mountX + h.x + m.seat[f][0] - m.seat[0][0] - g.anchorX + rx) * s;
-  const hy = (g.mountY + h.y + m.seat[f][1] - m.seat[0][1] + m.bob[f] - g.anchorY + ry) * s;
-  const [cr, cg, cb] = h.color;
-  const halo = ctx.createRadialGradient(hx, hy, 0, hx, hy, h.r * s);
-  halo.addColorStop(0, `rgba(${cr},${cg},${cb},${0.6 * k})`);
-  halo.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(hx, hy, h.r * s, 0, Math.PI * 2);
-  ctx.fill();
+  if (h) {
+    // segue a cabeça pelo deslocamento da sela neste quadro
+    const hx = (g.mountX + h.x + m.seat[f][0] - m.seat[0][0] - g.anchorX + rx) * s;
+    const hy = (g.mountY + h.y + m.seat[f][1] - m.seat[0][1] + m.bob[f] - g.anchorY + ry) * s;
+    const hr = h.r * s;
+    ctx.globalAlpha = 0.6 * k;
+    ctx.drawImage(glowSprite(h.color, 0), hx - hr, hy - hr, hr * 2, hr * 2);
+  }
+  ctx.restore();
+}
+
+/** círculo de brilho (cor cheia no centro, sumindo na borda) desenhado uma vez por cor e reaproveitado */
+const glowSprites = new Map<string, HTMLCanvasElement>();
+function glowSprite([r, g, b]: [number, number, number], inner: number): HTMLCanvasElement {
+  const key = r + ',' + g + ',' + b + ',' + inner;
+  let c = glowSprites.get(key);
+  if (!c) {
+    const S = 64;
+    c = document.createElement('canvas');
+    c.width = c.height = S;
+    const x = c.getContext('2d')!;
+    const grad = x.createRadialGradient(S / 2, S / 2, (S / 2) * inner, S / 2, S / 2, S / 2);
+    grad.addColorStop(0, 'rgba(' + r + ',' + g + ',' + b + ',1)');
+    grad.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
+    x.fillStyle = grad;
+    x.fillRect(0, 0, S, S);
+    glowSprites.set(key, c);
+  }
+  return c;
 }
 
 function hexRgb(hex: string): [number, number, number] {
