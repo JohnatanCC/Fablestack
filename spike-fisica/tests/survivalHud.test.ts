@@ -71,3 +71,10 @@ describe('endText', () => {
     expect(endText(r(1, 'gem'), m)).toEqual({ title: 'Derrota — a raposa canalizou a Gema', sub: '' });
   });
 });
+
+describe('endText: desempate por peças de pé', () => {
+  it('todos eliminados no mesmo passo e o humano com mais peças: "Mais peças de pé"', () => {
+    const m = mk();
+    expect(endText({ winner: 0, reason: 'eliminated' }, m)).toEqual({ title: 'Vitória!', sub: 'Mais peças de pé' });
+  });
+});

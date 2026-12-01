@@ -192,3 +192,39 @@ describe('Sobrevivência', () => {
   });
 });
 
+
+describe('Sobrevivência: depois do fim', () => {
+  it('fim por tempo congela vidas, invulnerabilidade, peças e eventos', () => {
+    const m = mk();
+    const s = m.survival!;
+    run(m, 5);
+    s.timeLeft = 0.01;
+    run(m, 2);
+    expect(m.state).toBe('ended');
+    m.events.length = 0;
+    const snap = () => m.players.map((pl, i) => ({
+      lives: s.states[i].lives, invuln: s.states[i].invuln, stand: pl.board.standingPieces(), spawned: pl.board.spawnCount,
+    }));
+    // uma perda tardia (peça que ainda escorrega) não pode contar
+    m.players[0].board.onLost(0, -13);
+    const before = snap();
+    run(m, 60 * 10);
+    expect(snap()).toEqual(before);
+    expect(m.events.filter((e) => e.type === 'lifeLost' || e.type === 'eliminated')).toEqual([]);
+    for (const pl of m.players) {
+      expect(pl.board.spawnPaused).toBe(true);
+      expect(pl.board.active).toBeNull();
+    }
+  });
+
+  it('humano eliminado: sem invulnerabilidade presa depois do fim', () => {
+    const m = mk();
+    const s = m.survival!;
+    lose(m, 0); run(m, 91); lose(m, 0); run(m, 91); lose(m, 0);
+    run(m, 2);
+    expect(m.state).toBe('ended');
+    expect(s.states[0].invuln).toBe(0);
+    run(m, 60 * 5);
+    expect(s.states.every((st) => st.invuln === 0)).toBe(true);
+  });
+});

@@ -43,6 +43,7 @@ export function endText(result: MatchResult, match: Match): { title: string; sub
     switch (result.reason) {
       case 'pile': return { title: 'Vitória!', sub: 'Você terminou a pilha' };
       case 'time': return { title: 'Vitória!', sub: `Mais peças de pé${detail}` };
+      case 'eliminated': return { title: 'Vitória!', sub: 'Mais peças de pé' };
       default: return { title: 'Vitória!', sub: 'Último de pé' };
     }
   }

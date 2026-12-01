@@ -2,7 +2,7 @@ import type { Params } from '../config';
 import { SAFE_WEIGHTS, type Weights } from '../ai/evaluate';
 import type { Match, Player } from '../match';
 import type { Spell } from '../spells';
-import type { ModeRules, Theme } from './types';
+import type { MatchResult, ModeRules, Theme } from './types';
 
 export const SURVIVAL_TIME = 150;
 export const SURVIVAL_PILE = 66;
@@ -44,6 +44,7 @@ export class SurvivalRules implements ModeRules {
       pl.board.spawnLimit = SURVIVAL_PILE;
       pl.board.onCurseCast = (c) => { this.curseTarget(match, pl)?.board.receiveCurse(c); };
       pl.board.onLost = (x, y) => {
+        if (match.state !== 'playing') return;
         if (st.invuln > 0 || st.eliminated) return;
         st.lives--;
         st.invuln = INVULN_TIME;
@@ -55,7 +56,7 @@ export class SurvivalRules implements ModeRules {
         }
       };
       pl.board.onLifeSpell = (arcane) => {
-        if (st.eliminated) return;
+        if (match.state !== 'playing' || st.eliminated) return;
         st.lives = Math.min(MAX_LIVES, st.lives + 1);
         if (arcane) st.invuln = Math.max(st.invuln, ARCANE_LIFE_INVULN);
         match.events.push({ type: 'lifeGained', player: pl.index });
@@ -88,7 +89,7 @@ export class SurvivalRules implements ModeRules {
     }
     // o relógio vence uma contagem que ainda está rodando
     if (done.length > 0 && this.timeLeft > 0) {
-      match.end({ winner: this.mostStanding(match, done), reason: 'pile' });
+      this.finish(match, { winner: this.mostStanding(match, done), reason: 'pile' });
       return;
     }
 
@@ -104,11 +105,11 @@ export class SurvivalRules implements ModeRules {
     if (fresh.length > 0) {
       const alive = players.filter((pl) => !this.states[pl.index].eliminated);
       if (alive.length === 0) {
-        match.end({ winner: this.mostStanding(match, fresh), reason: 'eliminated' });
+        this.finish(match, { winner: this.mostStanding(match, fresh), reason: 'eliminated' });
       } else if (this.states[0].eliminated) {
-        match.end({ winner: null, reason: 'eliminated' });
+        this.finish(match, { winner: null, reason: 'eliminated' });
       } else if (alive.length === 1) {
-        match.end({ winner: alive[0].index, reason: 'lastStanding' });
+        this.finish(match, { winner: alive[0].index, reason: 'lastStanding' });
       }
       if (match.state !== 'playing') return;
     }
@@ -127,8 +128,18 @@ export class SurvivalRules implements ModeRules {
         if (!tie) winner = a.index;
       }
       const detail = sorted.length >= 2 ? `${stand(sorted[0])} × ${stand(sorted[1])}` : undefined;
-      match.end({ winner, reason: 'time', ...(detail ? { detail } : {}) });
+      this.finish(match, { winner, reason: 'time', ...(detail ? { detail } : {}) });
     }
+  }
+
+  /** encerra: para o nascimento de peças, descarta as controladas e zera a invulnerabilidade (nada pisca nem cai depois do fim) */
+  private finish(match: Match, result: MatchResult) {
+    for (const pl of match.players) {
+      pl.board.spawnPaused = true;
+      pl.board.discardActive();
+    }
+    for (const st of this.states) st.invuln = 0;
+    match.end(result);
   }
 
   /** entre os candidatos, quem tem mais peças de pé (empate → null) */

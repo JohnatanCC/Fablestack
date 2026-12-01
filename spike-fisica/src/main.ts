@@ -31,8 +31,8 @@ fx.theme = match.theme;
 // depuração: expõe a partida no console (só em desenvolvimento)
 if (import.meta.env.DEV) (window as any).match = match;
 
-/** câmera solo (só a torre do jogador) ou global; o Treino é sempre solo */
-const isSolo = () => view.solo || !isRace(match);
+/** câmera solo (só a torre do jogador) ou global; só o Treino força a visão solo */
+const isSolo = () => view.solo || match.mode === 'training';
 const aspect = () => innerWidth / Math.max(1, innerHeight);
 
 const view: View = {
@@ -137,6 +137,7 @@ function restartMatch(cfg?: MatchConfig) {
   music.restart();
   musicIntense = false;
   fx.clear();
+  fx.theme = match.theme;
   view.texts.clear();
   pendingPerfect.length = 0;
   records.reset();
@@ -240,8 +241,8 @@ $('panel-toggle').onclick = () => $('panel').classList.toggle('hidden');
 $('b-reset').onclick = () => restartMatch();
 const raceBar = new RaceBar($('racebar'));
 const survivalHud = new SurvivalHud($('survival-hud'));
-const syncRaceButtons = () => { toggleBtn('b-solo', view.solo); };
-const toggleSolo = () => { view.solo = !view.solo; syncRaceButtons(); };
+const syncSoloButton = () => { toggleBtn('b-solo', view.solo); };
+const toggleSolo = () => { view.solo = !view.solo; syncSoloButton(); };
 $('b-solo').onclick = toggleSolo;
 addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSolo(); });
 const syncMusicButton = () => { $('b-music').textContent = music.muted ? 'Música: desligada' : 'Música: ligada'; };
@@ -249,7 +250,7 @@ const toggleMusic = () => { music.toggleMute(); syncMusicButton(); };
 $('b-music').onclick = toggleMusic;
 addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMusic(); });
 syncMusicButton();
-syncRaceButtons();
+syncSoloButton();
 // efeitos: volume e mudo próprios (persistidos pelo Sfx; "Valores padrão" não mexe neles)
 const sfxVol = $('sfx-vol') as HTMLInputElement;
 const syncSfxControls = () => {
@@ -339,7 +340,7 @@ $('b-defaults').onclick = () => {
     pl.board.applyParams();
   }
   buildPanel();
-  syncRaceButtons();
+  syncSoloButton();
   restartMatch();
 };
 $('b-copy').onclick = async () => {
@@ -516,7 +517,6 @@ function frame(now: number) {
     }
     pl.board.events.length = 0;
   }
-  fx.theme = match.theme;
   handleMatchEvents();
   updateSfx(pulses, live, solo);
   trackFeedback();
@@ -676,4 +676,4 @@ function updateBadge(now: number) {
 }
 
 // expõe para depuração no console
-Object.assign(window as unknown as Record<string, unknown>, { match, fx, view, music, quality, sfx, sfxStats });
+Object.assign(window as unknown as Record<string, unknown>, { fx, view, music, quality, sfx, sfxStats });
