@@ -179,6 +179,8 @@ export class Match {
   /** Encerra a partida (chamado pelas regras do modo). */
   end(result: MatchResult) {
     this.state = 'ended';
+    // magia lançada e ainda não disparada não cai em ninguém depois do fim
+    for (const pl of this.players) pl.board.cancelPendingCast();
     this.winner = result.winner === null ? null : this.players[result.winner];
     this.result = result;
     this.events.push({ type: 'ended', result });

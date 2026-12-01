@@ -1,4 +1,4 @@
-import type { Board } from '../src/board';
+import { CAST_WINDUP, type Board } from '../src/board';
 import { describe, it, expect, vi } from 'vitest';
 import { DEFAULTS } from '../src/config';
 import { DropAI, EMPTY_INPUT, type Controller } from '../src/controllers';
@@ -52,6 +52,24 @@ describe('Match', () => {
     m.players[0].board.resolvePendingCast();
     expect(m.players[1].board.curses.quakeTime).toBe(3);
     expect(m.players[0].board.curses.quakeTime).toBe(0);
+  });
+
+  it('curseCast diz de quem veio a maldição', () => {
+    const m = mk(race1());
+    m.players[0].board.curses.grant({ element: 'earth', arcane: false });
+    m.players[0].board.castMagic();
+    m.players[0].board.resolvePendingCast();
+    const ev = m.players[1].board.events.find((e) => e.type === 'curseCast');
+    expect(ev && 'from' in ev ? ev.from : undefined).toBe(0);
+  });
+
+  it('maldição pendente não cai depois do fim da partida', () => {
+    const m = mk(race1());
+    m.players[0].board.curses.grant({ element: 'earth', arcane: false });
+    m.players[0].board.castMagic();
+    m.end({ winner: 0, reason: 'gem' });
+    run(m, Math.ceil(CAST_WINDUP / DT) + 2);
+    expect(m.players[1].board.curses.quakeTime).toBe(0);
   });
 
   it('curse target is the tallest other tower', () => {

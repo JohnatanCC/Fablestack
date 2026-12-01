@@ -13,7 +13,7 @@ export class RaceRules implements ModeRules {
 
   setup(match: Match) {
     for (const pl of match.players) {
-      pl.board.onCurseCast = (c) => { this.curseTarget(match, pl)?.board.receiveCurse(c); };
+      pl.board.onCurseCast = (c) => { this.curseTarget(match, pl)?.board.receiveCurse(c, pl.index); };
     }
   }
 

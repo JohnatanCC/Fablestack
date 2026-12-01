@@ -42,7 +42,7 @@ export class SurvivalRules implements ModeRules {
     for (const pl of match.players) {
       const st = this.states[pl.index];
       pl.board.spawnLimit = SURVIVAL_PILE;
-      pl.board.onCurseCast = (c) => { this.curseTarget(match, pl)?.board.receiveCurse(c); };
+      pl.board.onCurseCast = (c) => { this.curseTarget(match, pl)?.board.receiveCurse(c, pl.index); };
       pl.board.onLost = (x, y) => {
         if (match.state !== 'playing') return;
         if (st.invuln > 0 || st.eliminated) return;
@@ -52,6 +52,7 @@ export class SurvivalRules implements ModeRules {
         if (st.lives <= 0) {
           st.lives = 0;
           st.eliminated = true;
+          pl.board.cancelPendingCast(); // quem cai não termina de lançar
           match.events.push({ type: 'eliminated', player: pl.index });
         }
       };
