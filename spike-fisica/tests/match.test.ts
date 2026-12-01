@@ -72,6 +72,25 @@ describe('Match', () => {
     expect(m.players[1].board.curses.quakeTime).toBe(0);
   });
 
+  it('Sobrevivência: quem é eliminado durante o atraso não termina de lançar a maldição', () => {
+    const m = mk({ mode: 'survival', aiCount: 2, difficulty: 'normal' });
+    const caster = m.players[0];
+    const st = m.survival!.states[0];
+    st.lives = 1;
+    caster.board.curses.grant({ element: 'earth', arcane: false });
+    caster.board.castMagic();
+    expect(caster.board.pendingCast).not.toBeNull();
+    caster.board.onLost?.(0, 0); // perde a última vida antes do feixe chegar
+    expect(m.events.some((e) => e.type === 'eliminated')).toBe(true);
+    // o lançamento é descartado (o tabuleiro congelado também não avança, mas nada fica pendurado)
+    expect(caster.board.pendingCast).toBeNull();
+    run(m, Math.ceil(CAST_WINDUP / DT) + 2);
+    for (const pl of m.players.slice(1)) {
+      expect(pl.board.events.some((e) => e.type === 'curseCast')).toBe(false);
+      expect(pl.board.curses.quakeTime).toBe(0);
+    }
+  });
+
   it('curse target is the tallest other tower', () => {
     const m = mk({ mode: 'race', aiCount: 2, difficulty: 'normal' });
     m.players[2].board.stressTower(2);
