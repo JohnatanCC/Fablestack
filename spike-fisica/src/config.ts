@@ -83,7 +83,15 @@ const STORAGE = 'fablestack-spike-params-v12';
 export function loadParams(): Params {
   try {
     const raw = localStorage.getItem(STORAGE);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) {
+      // só chaves conhecidas: valores antigos (raceMode, aiCount, aiDifficulty) são descartados
+      const saved = JSON.parse(raw) as Record<string, unknown>;
+      const p: Params = { ...DEFAULTS };
+      for (const k of Object.keys(DEFAULTS) as ParamKey[]) {
+        if (typeof saved[k] === 'number' && Number.isFinite(saved[k])) p[k] = saved[k] as number;
+      }
+      return p;
+    }
   } catch { /* ignora */ }
   return { ...DEFAULTS };
 }

@@ -86,6 +86,13 @@ export class Music {
     if (this.started) this.calm.fadeIn(true);
   }
 
+  /** silencia as duas faixas (volta ao Menu); o próximo restart() retoma a calma */
+  stop() {
+    this.intenseOn = false;
+    this.calm.fadeOut();
+    this.intense.fadeOut();
+  }
+
   toggleMute() {
     this.muted = !this.muted;
     localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0');

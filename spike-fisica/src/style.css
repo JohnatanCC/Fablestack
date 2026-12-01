@@ -105,7 +105,7 @@ canvas.pixel { image-rendering: pixelated; }
 
 /* ---------- barra de progresso da corrida ---------- */
 #racebar { position: fixed; right: 14px; top: 62px; bottom: 24px; width: 34px; z-index: 1; pointer-events: none; }
-#racebar.hidden, #end-screen.hidden, #survival-hud.hidden { display: none; }
+#racebar.hidden, #end-screen.hidden, #lobby.hidden, .lobby-opt.hidden, #survival-hud.hidden { display: none; }
 #racebar .gem { position: absolute; left: 50%; top: -4px; width: 18px; height: 18px; margin-left: -9px; rotate: 45deg; border-radius: 3px;
   background: linear-gradient(135deg, #e8fbff, #3cc6f0); box-shadow: 0 0 10px 2px rgba(120,220,255,.7); }
 #racebar .track { position: absolute; left: 50%; top: 22px; bottom: 0; width: 6px; margin-left: -3px; border-radius: 3px; background: rgba(20,15,40,.65); border: 1px solid rgba(255,255,255,.25); }
@@ -118,6 +118,8 @@ canvas.pixel { image-rendering: pixelated; }
 #end-screen .box { background: rgba(30,22,55,.95); padding: 24px 36px; border-radius: 14px; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 #end-screen h2 { margin: 0 0 6px; font-size: 32px; }
 #end-screen p { margin: 0 0 16px; opacity: .8; }
+#end-screen .end-btns { display: flex; gap: 10px; justify-content: center; }
+#end-screen button.alt { background: #4b3d86; }
 #end-screen button { padding: 10px 22px; border: 0; border-radius: 8px; background: #8a6be0; color: #fff; font-size: 16px; cursor: pointer; }
 
 /* ---------- interface da Sobrevivência ---------- */
@@ -137,3 +139,20 @@ canvas.pixel { image-rendering: pixelated; }
 .sv-line { font-size: 11px; opacity: .85; white-space: nowrap; }
 .sv-card.me .sv-line { font-size: 13px; }
 @media (max-width: 700px) { .sv-line { font-size: 9px; } .sv-card.me .sv-line { font-size: 10px; } .sv-cards { gap: 4px; } .sv-card { padding: 2px 6px 2px 3px; } }
+
+/* ---------- lobby ---------- */
+#lobby { position: fixed; inset: 0; z-index: 11; display: grid; place-items: center; overflow-y: auto; background: rgba(15,10,30,.82);
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.lobby-box { width: min(560px, 100%); display: flex; flex-direction: column; gap: 12px; margin: auto; }
+.lobby-box h1 { margin: 0; text-align: center; font-size: clamp(22px, 5vw, 34px); }
+.lobby-box button { border: 2px solid transparent; border-radius: 12px; background: #4b3d86; color: #fff; cursor: pointer; font-size: 16px; touch-action: manipulation; }
+.lobby-box button.on { background: #8a6be0; border-color: #ffd75a; }
+.lobby-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.lobby-modes button { min-height: 84px; padding: 10px 6px; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.lobby-modes button b { font-size: 18px; }
+.lobby-modes button span { font-size: 12px; opacity: .85; }
+.lobby-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.lobby-row button { min-height: 52px; padding: 8px 4px; }
+#lobby-play { min-height: 64px; font-size: 24px; font-weight: 700; background: #8a6be0; }
+@media (max-width: 480px) { .lobby-modes { grid-template-columns: 1fr; } .lobby-modes button { min-height: 64px; } }
+@media (max-height: 460px) { .lobby-box { gap: 8px; } .lobby-box h1 { display: none; } .lobby-modes button { min-height: 60px; } .lobby-row button { min-height: 44px; } #lobby-play { min-height: 52px; } }

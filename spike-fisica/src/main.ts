@@ -5,7 +5,7 @@ import { Sfx, type PlayOpts } from './audio/sfx';
 import { cuesFor, panForIsland } from './audio/sfxMap';
 import type { SfxName } from './audio/recipes';
 import { RaceBar } from './racebar';
-import { HumanController, type Difficulty } from './controllers';
+import { HumanController } from './controllers';
 import { AIController } from './ai/aiController';
 import { cameraTarget, type Cam } from './camera';
 import { Controls } from './input';
@@ -19,19 +19,12 @@ import { CAST_TIME, KnightState, swordTip } from './knight';
 import { ARCANE_COLOR, ELEMENT_COLOR, ELEMENT_NAME, Element } from './spells';
 import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
 import { AdaptiveScale, baseDpr } from './quality';
+import { Lobby, loadChoice, saveChoice } from './lobby';
 
 const params = loadParams();
 const controls = new Controls();
-/** modo e nº de IAs vêm dos parâmetros salvos (botões do painel) */
-const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];
-const DIFFICULTY_LABELS = ['Fácil', 'Normal', 'Difícil'];
-const difficultyIndex = () => Math.min(2, Math.max(0, Math.round(params.aiDifficulty)));
-const configFromParams = (): MatchConfig => ({
-  mode: params.raceMode ? 'race' : 'training',
-  aiCount: Math.min(3, Math.max(1, Math.round(params.aiCount))) as 1 | 2 | 3,
-  difficulty: DIFFICULTIES[difficultyIndex()],
-});
-const match = new Match(params, configFromParams(), new HumanController(controls),
+const lobbyRoot = document.getElementById('lobby')!;
+const match = new Match(params, loadChoice(localStorage), new HumanController(controls),
   (_i, d) => new AIController(d));
 const fx = new Effects(params);
 fx.theme = match.theme;
@@ -115,7 +108,7 @@ const pendingPerfect: { body: Body; at: number }[] = [];
 const records = new RecordTracker();
 let seenRelease = 0;
 function trackFeedback() {
-  if (paused || match.state !== 'playing') return;
+  if (halted() || match.state !== 'playing') return;
   const board = match.human.board;
   const ox = match.islandX(match.human.index);
   if (board.releaseSeq < seenRelease) seenRelease = board.releaseSeq;
@@ -158,6 +151,8 @@ const low = document.createElement('canvas');
 const lowCtx = low.getContext('2d')!;
 let pixelMode = false;
 let paused = false;
+/** partida parada: pausa ou lobby aberto (nada roda por trás do menu) */
+const halted = () => paused || lobby.isOpen;
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -245,32 +240,7 @@ $('panel-toggle').onclick = () => $('panel').classList.toggle('hidden');
 $('b-reset').onclick = () => restartMatch();
 const raceBar = new RaceBar($('racebar'));
 const survivalHud = new SurvivalHud($('survival-hud'));
-const syncRaceButtons = () => {
-  $('b-mode').textContent = `Modo: ${params.raceMode ? 'Corrida' : 'Treino'}`;
-  $('b-ais').textContent = `IAs: ${params.aiCount}`;
-  ($('b-ais') as HTMLButtonElement).disabled = !params.raceMode;
-  $('b-diff').textContent = `Dificuldade: ${DIFFICULTY_LABELS[difficultyIndex()]}`;
-  ($('b-diff') as HTMLButtonElement).disabled = !params.raceMode;
-  toggleBtn('b-solo', view.solo);
-};
-$('b-mode').onclick = () => {
-  params.raceMode = params.raceMode ? 0 : 1;
-  saveParams(params);
-  syncRaceButtons();
-  restartMatch(configFromParams());
-};
-$('b-ais').onclick = () => {
-  params.aiCount = (params.aiCount % 3) + 1;
-  saveParams(params);
-  syncRaceButtons();
-  restartMatch(configFromParams());
-};
-$('b-diff').onclick = () => {
-  params.aiDifficulty = (difficultyIndex() + 1) % 3;
-  saveParams(params);
-  syncRaceButtons();
-  restartMatch(configFromParams());
-};
+const syncRaceButtons = () => { toggleBtn('b-solo', view.solo); };
 const toggleSolo = () => { view.solo = !view.solo; syncRaceButtons(); };
 $('b-solo').onclick = toggleSolo;
 addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSolo(); });
@@ -297,8 +267,23 @@ syncSfxControls();
 document.querySelectorAll<HTMLElement>('#panel button, #panel-toggle').forEach((btn) =>
   btn.addEventListener('click', () => setTimeout(() => playSfx('click', { priority: 2 }), 0)));
 
+// lobby: "Jogar" lembra a escolha, reinicia a partida e fecha (o toque libera o áudio)
+const lobby = new Lobby(lobbyRoot, (choice) => {
+  saveChoice(localStorage, choice);
+  restartMatch(choice);
+  lobby.close();
+  sfx.unlock();
+});
+const openMenu = () => {
+  stopSfx();
+  music.stop();
+  lobby.open();
+};
+lobby.open(); // o jogo abre no lobby: nenhuma partida roda antes do "Jogar"
+$('b-menu').onclick = () => { $('panel').classList.add('hidden'); openMenu(); };
 // fim de partida
 $('end-again').onclick = () => restartMatch();
+$('end-menu').onclick = openMenu;
 document.querySelectorAll<HTMLElement>('[data-spell]').forEach((el) => {
   el.onclick = () => {
     const [element, arc] = el.dataset.spell!.split(':');
@@ -351,7 +336,7 @@ $('b-defaults').onclick = () => {
   }
   buildPanel();
   syncRaceButtons();
-  restartMatch(configFromParams());
+  restartMatch();
 };
 $('b-copy').onclick = async () => {
   const text = JSON.stringify(params, null, 2);
@@ -445,7 +430,7 @@ function frame(now: number) {
   // escala adaptativa: usa o intervalo deste quadro e o trabalho de JS do quadro anterior
   if (!pixelMode && quality.sample(gapMs, lastWorkMs)) resize();
 
-  if (!paused) {
+  if (!halted()) {
     acc += elapsed * params.timeScale;
     let steps = 0;
     while (acc >= DT && steps < 5) {
@@ -457,9 +442,9 @@ function frame(now: number) {
     }
   }
   // fora do jogo (pausa ou fim de partida) ninguém lê o controle: descarta toques acumulados
-  if (paused || match.state !== 'playing') controls.poll(0);
+  if (halted() || match.state !== 'playing') controls.poll(0);
   const pulses = controls.takePulses();
-  const live = !paused && match.state === 'playing' && !document.hidden;
+  const live = !halted() && match.state === 'playing' && !document.hidden;
   syncKnights();
 
   // câmera global em dois estágios (o alvo também é suavizado): x, y e altura vista (zoom)
@@ -476,7 +461,7 @@ function frame(now: number) {
   cam.viewHeight = approach(cam.viewHeight, camTarget.viewHeight, k2);
 
   // cavaleiros: flutuam ao lado da própria torre, um pouco acima do topo
-  const dtv = paused ? 0 : elapsed * params.timeScale;
+  const dtv = halted() ? 0 : elapsed * params.timeScale;
   const solo = isSolo();
   const nPlayers = match.players.length;
   view.time += dtv;
@@ -532,7 +517,7 @@ function frame(now: number) {
   updateSfx(pulses, live, solo);
   trackFeedback();
   view.texts.update(dtv);
-  fx.update(paused ? 0 : elapsed * params.timeScale);
+  fx.update(halted() ? 0 : elapsed * params.timeScale);
 
   // música: frenética quando alguém está perto da Gema (só na corrida, durante a partida)
   if (match.mode === 'race' && match.state === 'playing') {

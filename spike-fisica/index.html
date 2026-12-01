@@ -21,9 +21,7 @@
   <button id="panel-toggle" title="Ajustes">⚙</button>
   <aside id="panel" class="hidden">
     <div class="buttons race-buttons">
-      <button id="b-mode">Modo: Corrida</button>
-      <button id="b-ais">IAs: 1</button>
-      <button id="b-diff">Dificuldade: Normal</button>
+      <button id="b-menu">Menu</button>
       <button id="b-solo">Visão solo</button>
       <button id="b-music">Música: ligada</button>
       <button id="b-sfx">Efeitos: ligados</button>
@@ -88,7 +86,29 @@
   <div id="survival-hud" class="hidden"></div>
 
   <div id="end-screen" class="hidden">
-    <div class="box"><h2 id="end-title"></h2><p id="end-sub"></p><button id="end-again">Jogar de novo</button></div>
+    <div class="box"><h2 id="end-title"></h2><p id="end-sub"></p><div class="end-btns"><button id="end-again">Jogar de novo</button><button id="end-menu" class="alt">Menu</button></div></div>
+  </div>
+
+  <div id="lobby">
+    <div class="lobby-box">
+      <h1>Fablestack</h1>
+      <div class="lobby-modes">
+        <button data-mode="race"><b>Corrida</b><span>Chegue à Gema</span></button>
+        <button data-mode="survival"><b>Sobrevivência</b><span>Não deixe cair</span></button>
+        <button data-mode="training"><b>Treino</b><span>Sozinho, sem pressa</span></button>
+      </div>
+      <div class="lobby-row lobby-opt">
+        <button data-ais="1">Você + 1 IA</button>
+        <button data-ais="2">Você + 2 IAs</button>
+        <button data-ais="3">Você + 3 IAs</button>
+      </div>
+      <div class="lobby-row lobby-opt">
+        <button data-diff="easy">Fácil</button>
+        <button data-diff="normal">Normal</button>
+        <button data-diff="hard">Difícil</button>
+      </div>
+      <button id="lobby-play">Jogar</button>
+    </div>
   </div>
 
   <div id="rotate-hint">Gire o celular para a horizontal</div>
