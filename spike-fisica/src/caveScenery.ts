@@ -55,7 +55,7 @@ function topY(viewHeight: number) {
 // ---------- carregamento ----------
 const FILES = [
   'caverna/base', 'caverna/estacas', 'caverna/estalactites', 'caverna/presa-a', 'caverna/presa-b', 'caverna/presa-c',
-  'caverna/fossil-cranio', 'caverna/fossil-espinha', 'caverna/fossil-garra', 'caverna/chamas', 'caverna/morcego',
+  'caverna/fossil-cranio', 'caverna/fossil-espinha', 'caverna/fossil-garra', 'caverna/chamas', 'caverna/morcego', 'caverna/parede', 'caverna/coluna',
   'cenario/nuvem-longa', 'cenario/nuvem-g1',
 ] as const;
 type Name = (typeof FILES)[number];
@@ -164,6 +164,8 @@ function buildMoon(): HTMLCanvasElement {
 
 interface Built {
   wall: HTMLCanvasElement;
+  rock: HTMLCanvasElement;
+  columns: HTMLCanvasElement[];
   ranges: HTMLCanvasElement[];
   tusksHuge: HTMLCanvasElement[];
   sky: HTMLCanvasElement;
@@ -190,6 +192,9 @@ function build(): Built {
   return {
     // parede: teto mais escuro, névoa clara no meio (como luz ao fundo da caverna), violeta embaixo
     wall: gradStrip(256, [[0, '#3443ae'], [0.3, '#4a66d2'], [0.58, '#5f8cec'], [0.82, '#4650c2'], [1, '#342a92']]),
+    // rocha da parede do fundo (grande e desbotada pela névoa) e colunas que ligam o chão ao teto
+    rock: layer(g('caverna/parede'), 0.5, [84, 104, 214], 2),
+    columns: COLUMNS.map(([scale, , , tint]) => layer(g('caverna/coluna'), tint, [86, 106, 216], scale)),
     // serras em profundidade: quanto mais longe, maior, mais clara e mais fora de foco
     ranges: RANGES.map(([scale, blur, color, tint]) => terrace(layer(g('caverna/estacas'), tint, color, scale, blur), color, RANGE_FADE)),
     tusksHuge: tusks.map((t) => layer(t, 0.82, [128, 160, 240], 2.6, 1.2)),
@@ -268,6 +273,13 @@ const FOSSIL: [number, number, number] = [106, 124, 222];
 const WALL_F = 0.3;
 /** largura (blocos) até a composição da parede se repetir: maior que a tela mais larga */
 const WALL_PERIOD = 120;
+/** força da névoa (degradê claro no meio) por cima da rocha da parede */
+const WALL_VEIL = 0.5;
+/** colunas de rocha do chão ao teto, da mais distante para a mais próxima: [ampliação, parallax, distância entre elas (blocos), tinta, fase] */
+const COLUMNS: [number, number, number, number, number][] = [
+  [1.6, 0.36, 27, 0.62, 11],
+  [2.4, 0.5, 43, 0.4, -16],
+];
 /** fósseis na parede: [fóssil, x (blocos), base (blocos acima do buraco)] */
 const FOSSILS: [number, number, number][] = [
   [1, -4, 1.5], // espinha em arco atrás das torres
@@ -326,8 +338,16 @@ export function drawCaveBack(ctx: CanvasRenderingContext2D, v: SceneView): boole
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'low';
 
-  // parede
-  ctx.drawImage(b.wall, 0, 0, v.w, v.h);
+  // parede: rocha em blocos que anda com o parallax da parede nos dois eixos, e a névoa clara por cima
+  {
+    const tw = b.rock.width * k, th = b.rock.height * k;
+    const ox = -((((v.cam.x * WALL_F * v.ppu) % tw) + tw) % tw);
+    const oy = (((py(v, 0, WALL_F) % th) + th) % th) - th;
+    for (let y = oy; y < v.h; y += th) for (let x = ox; x < v.w; x += tw) ctx.drawImage(b.rock, Math.floor(x), Math.floor(y), Math.ceil(tw) + 1, Math.ceil(th) + 1);
+    ctx.globalAlpha = WALL_VEIL;
+    ctx.drawImage(b.wall, 0, 0, v.w, v.h);
+    ctx.globalAlpha = 1;
+  }
 
   // lado de fora: tudo acima da borda (céu, lua, fumaça) e a crista de pedra recortada contra o céu
   const open = caveOpen(v.cam.y, v.cam.viewHeight);
@@ -362,6 +382,23 @@ export function drawCaveBack(ctx: CanvasRenderingContext2D, v: SceneView): boole
   for (const [i, X, Y] of FOSSILS) {
     const base = py(v, PIT_Y + Y, WALL_F);
     if (insideCave(base, edge)) scatter(ctx, v, b.fossils[i], WALL_PERIOD, X, base, WALL_F);
+  }
+  // colunas de rocha ao longe: do teto (ou da borda da caverna) até sumirem atrás do chão
+  for (let c = 0; c < COLUMNS.length; c++) {
+    const [, f, period, , phase] = COLUMNS[c];
+    const src = b.columns[c];
+    const cw = src.width * k, chh = src.height * k;
+    const pw = period * v.ppu;
+    const shift = v.cam.x * f * v.ppu;
+    const oy = (((py(v, 0, f) % chh) + chh) % chh) - chh;
+    const start = Math.floor((shift - phase * v.ppu - v.w / 2 - cw) / pw);
+    for (let n = start; ; n++) {
+      // cada coluna sai um pouco da grade, para não parecerem postes em fila
+      const x = v.w / 2 + n * pw + (phase + (hash(n * 7 + c * 31) - 0.5) * period * 0.45) * v.ppu - shift - cw / 2;
+      if (x > v.w) break;
+      if (x + cw < 0) continue;
+      for (let y = oy; y < v.h; y += chh) ctx.drawImage(src, Math.floor(x), Math.floor(y), Math.ceil(cw), Math.ceil(chh) + 1);
+    }
   }
   if (clip) ctx.restore();
 
