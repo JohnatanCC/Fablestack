@@ -1,3 +1,4 @@
+import { riderFor } from './sprites';
 import { drawHead } from './knight';
 import type { Match } from './match';
 
@@ -46,7 +47,8 @@ export class RaceBar {
 
   /** recria as cabeças quando os jogadores mudam (desenhadas uma vez) */
   private sync(match: Match) {
-    const key = match.players.map((p) => p.animal).join(',');
+    // inclui se o sprite do cavaleiro já carregou: quando carregar, as cabeças são redesenhadas
+    const key = match.players.map((p) => p.animal + (riderFor(p.animal) ? '*' : '')).join(',');
     if (key === this.key) return;
     this.key = key;
     this.heads.forEach((c) => c.remove());

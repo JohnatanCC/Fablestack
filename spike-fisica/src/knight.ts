@@ -1,13 +1,8 @@
-// Cavaleiro provisório: bichinho (gato, raposa, coelho ou urso) de armadura numa nuvem roxa, desenhado em código.
-// Será trocado pela arte do PixelLab; aqui só serve para sentir o jogo.
+// Cavaleiros: os que já têm sprite do PixelLab (gato = Dom Bento, raposa = Bordô) aparecem montados no
+// Pirulito; os outros (coelho, urso) ainda usam o bichinho de armadura numa nuvem roxa, desenhado em código.
 
 import type { Animal } from './match';
-import { bentoReady, bentoTipLocal, drawBento } from './sprites';
-
-/** TESTE: o gato do jogador é desenhado como o Dom Bento montado no Pirulito (PixelLab) quando os sprites carregam */
-function usesBento(k: KnightState) {
-  return k.animal === 'cat' && bentoReady();
-}
+import { drawMounted, drawRiderHead, riderFor, riderTipLocal } from './sprites';
 
 export interface KnightState {
   x: number; // mundo (centro da nuvem)
@@ -56,10 +51,16 @@ function col<T extends string | CanvasGradient | CanvasPattern>(c: T): T {
   return greyOn && typeof c === 'string' ? (greyOf(c) as T) : c;
 }
 
-/** ponta da espada em coordenadas de mundo (de onde saem as magias) */
+/** altura (blocos acima de k.y) do ícone de magia sobre a cabeça */
+export function badgeHeight(k: KnightState) {
+  return riderFor(k.animal) ? 3.2 : 2.75;
+}
+
+/** ponta da arma (espada ou flecha) em coordenadas de mundo: de onde saem as magias */
 export function swordTip(k: KnightState) {
-  if (usesBento(k)) {
-    const p = bentoTipLocal(k.t);
+  const rider = riderFor(k.animal);
+  if (rider) {
+    const p = riderTipLocal(rider, k.t);
     return { x: k.x + p.x * k.facing, y: k.y + bob(k) + p.y };
   }
   const a = swordAngle(k);
@@ -108,12 +109,13 @@ export function drawKnight(
   const casting = k.castT > 0;
   const glow = casting ? Math.sin((1 - k.castT / CAST_TIME) * Math.PI) : 0;
 
-  if (usesBento(k)) {
+  const rider = riderFor(k.animal);
+  if (rider) {
     // montado no Pirulito: o brilho mágico substitui a nuvem
-    drawBento(ctx, k.t, u, !!k.grey);
-    // aura da magia na ponta da espada (sem animação de lançar ainda)
+    drawMounted(ctx, rider, k.t, u, !!k.grey);
+    // aura da magia na ponta da arma (sem animação de lançar ainda)
     if (casting) {
-      const p = bentoTipLocal(k.t);
+      const p = riderTipLocal(rider, k.t);
       ctx.fillStyle = col(withAlpha(k.castColor, 0.45 * glow));
       circle(ctx, p.x * u, -p.y * u, (0.35 + glow * 0.45) * u);
     }
@@ -262,6 +264,12 @@ export function furColor(animal: Animal) {
  * r = meia largura da cabeça em pixels. Usada pelo cavaleiro e pela barra lateral.
  */
 export function drawHead(ctx: CanvasRenderingContext2D, animal: Animal, cx: number, cy: number, r: number) {
+  // cavaleiro em sprite: a cabeça recortada do próprio sprite
+  const rider = riderFor(animal);
+  if (rider) {
+    drawRiderHead(ctx, rider, cx, cy, r);
+    return;
+  }
   const look = LOOKS[animal];
   const u = r * 2; // 1 bloco no desenho do cavaleiro
   const lw = Math.max(1, u * 0.06);

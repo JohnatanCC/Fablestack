@@ -15,7 +15,7 @@ import type { Body } from 'planck';
 import { Effects, hexToRgb } from './effects';
 import { Music, nearGem, survivalIntense } from './music';
 import { blinkAlpha, endText, SurvivalHud } from './survivalHud';
-import { CAST_TIME, KnightState, swordTip } from './knight';
+import { badgeHeight, CAST_TIME, KnightState, swordTip } from './knight';
 import { ARCANE_COLOR, ELEMENT_COLOR, ELEMENT_NAME, Element } from './spells';
 import { ARCANE_CURSE_NAME, CURSE_COLOR, CURSE_NAME } from './curses';
 import { AdaptiveScale, baseDpr } from './quality';
@@ -636,7 +636,7 @@ function updateBadge(now: number) {
   const cam = view.cam;
   const ppuCss = innerHeight / cam.viewHeight;
   const sx = innerWidth / 2 + (k.x - cam.x + fx.shakeX) * ppuCss;
-  const sy = innerHeight / 2 - (k.y + 2.75 + fx.shakeY - cam.y) * ppuCss;
+  const sy = innerHeight / 2 - (k.y + badgeHeight(k) + fx.shakeY - cam.y) * ppuCss;
   // posição só por transform, e só quando muda (arredondada a 0,1 px)
   const pos = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
   setStyle(badge, 'transform', pos);
