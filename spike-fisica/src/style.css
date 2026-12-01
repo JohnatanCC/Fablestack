@@ -83,6 +83,9 @@ canvas.pixel { image-rendering: pixelated; }
 .ic-fire { width: 20px; height: 20px; margin-top: 4px; border-radius: 50% 0 50% 50%; rotate: 135deg;
   background: radial-gradient(circle at 60% 40%, #ffe27a, #ff7a2a 55%, #d8361e); animation: flicker .25s ease-in-out infinite alternate; animation-play-state: var(--run, running); }
 .ic-fire::after { content: ""; position: absolute; left: 30%; top: 30%; width: 45%; height: 45%; border-radius: 50% 0 50% 50%; background: #fff3b0; }
+/* Vida: coração verde */
+.ic-life { width: 22px; height: 22px; margin: 2px; background: radial-gradient(circle at 35% 35%, #b8ffd0, #4ee07a 55%, #1f9c4a);
+  clip-path: polygon(50% 92%, 8% 48%, 4% 28%, 14% 10%, 32% 6%, 50% 22%, 68% 6%, 86% 10%, 96% 28%, 92% 48%); }
 @keyframes flicker { to { scale: 1.08 0.95; } }
 
 .buttons.spells button.arc { background: #6b3fa6; }

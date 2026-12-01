@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Board, type Input } from '../src/board';
 import { DEFAULTS } from '../src/config';
+import { PIECES } from '../src/pieces';
 
 const NONE: Input = {
   moveLeft: false, moveRight: false, rotateCW: false, rotateCCW: false,
@@ -67,5 +68,61 @@ describe('Board', () => {
     expect(first.isDynamic()).toBe(true);
     expect(b.events.some((e) => e.type === 'explode')).toBe(true);
     for (const p of b.placed) expect(p.getLinearVelocity().y).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('Board: ganchos para a Sobrevivência', () => {
+  it('spawnLimit para de tirar peças do saco', () => {
+    const b = new Board({ ...DEFAULTS });
+    b.spawnLimit = 2;
+    expect(b.pileDone).toBe(false);
+    for (let i = 0; i < 3000 && !b.pileDone; i++) b.step(DT, NONE);
+    expect(b.spawnCount).toBe(2);
+    expect(b.active).toBeNull();
+    expect(b.pileDone).toBe(true);
+    run(b, 300);
+    expect(b.spawnCount).toBe(2);
+  });
+
+  it('sabão devolvido nasce mesmo depois do limite e segura pileDone', () => {
+    const b = new Board({ ...DEFAULTS });
+    b.spawnLimit = 0;
+    b.curses.returnQueue.push(PIECES[0]);
+    expect(b.pileDone).toBe(false);
+    untilActive(b);
+    expect(b.active).not.toBeNull();
+    expect(b.spawnCount).toBe(0);
+  });
+
+  it('onLost é chamado para a peça ativa que cai fora da ilha', () => {
+    const b = new Board({ ...DEFAULTS });
+    b.spawnPaused = true;
+    const got: [number, number][] = [];
+    b.onLost = (x, y) => got.push([x, y]);
+    b.placeTestPiece(PIECES[0], 12, 0, 5);
+    b.active!.body.setGravityScale(1);
+    run(b, 600);
+    expect(got.length).toBe(1);
+    expect(b.lost).toBe(1);
+  });
+
+  it('discardActive destrói a peça ativa sem evento nem lost', () => {
+    const b = new Board({ ...DEFAULTS });
+    untilActive(b);
+    b.events = [];
+    b.discardActive();
+    expect(b.active).toBeNull();
+    expect(b.lost).toBe(0);
+    expect(b.events.some((e) => e.type === 'lost')).toBe(false);
+  });
+
+  it('magia de Vida chama onLifeSpell com arcane', () => {
+    const b = new Board({ ...DEFAULTS });
+    const got: boolean[] = [];
+    b.onLifeSpell = (a) => got.push(a);
+    b.spells.grant({ element: 'life', arcane: true });
+    b.castMagic();
+    expect(got).toEqual([true]);
+    expect(b.events.some((e) => e.type === 'cast')).toBe(true);
   });
 });

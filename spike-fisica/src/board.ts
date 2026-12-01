@@ -1,6 +1,6 @@
 import { World, Box, Body, Polygon } from 'planck';
 import { Params } from './config';
-import { Bag, PieceDef, PIECES, bevelRect, toRects } from './pieces';
+import { Bag, PieceDef, PIECES, WATER_CELL, bevelRect, toRects } from './pieces';
 import { Spells, Element, Spell } from './spells';
 import { Curses, Curse } from './curses';
 
@@ -17,6 +17,8 @@ export interface PieceData {
   def: PieceDef;
   state: 'active' | 'placed';
   enchant?: Element; // feitiço aplicado (ar = flutua, terra = pedra fixa, água = blocos de água)
+  /** blocos de água da mesma liquefação compartilham o número (contam como 1 peça de pé) */
+  group?: number;
 }
 interface IslandData {
   kind: 'island';
@@ -125,6 +127,14 @@ export class Board {
   status = new Map<Body, PieceStatus>();
   /** true: não nasce peça nova (a ativa continua caindo) */
   spawnPaused = false;
+  /** quantas peças o saco ainda pode soltar no total (Sobrevivência: pilha finita) */
+  spawnLimit = Infinity;
+  /** peças tiradas do saco por spawn() (sabão devolvido não conta) */
+  spawnCount = 0;
+  /** chamado junto de cada evento 'lost' (peça colocada ou ativa, inclusive sabão) */
+  onLost: (x: number, y: number) => void = () => {};
+  /** chamado quando a magia de Vida é lançada */
+  onLifeSpell: (arcane: boolean) => void = () => {};
   /** para onde vai a maldição lançada; por padrão, a própria torre (treino) */
   onCurseCast: (c: Curse) => void = (c) => { this.receiveCurse(c); };
   /** peças na ordem em que foram colocadas (para o feitiço de fogo) */
@@ -258,6 +268,7 @@ export class Board {
     this.next = this.bag.next();
     this.spawnTimer = 0.2;
     this.spawnPaused = false;
+    this.spawnCount = 0;
     this.placedCount = 0;
     this.lastReleased = null; // releaseSeq segue crescente (o main só compara com o já visto)
     this.lost = 0;
@@ -317,6 +328,32 @@ export class Board {
       for (let f = b.getFixtureList(); f; f = f.getNext()) hi = Math.max(hi, f.getAABB(0).upperBound.y);
     }
     return hi;
+  }
+
+  /** a pilha acabou: tudo foi solto, nada na mão e nenhum sabão esperando para voltar */
+  get pileDone(): boolean {
+    return this.spawnCount >= this.spawnLimit && !this.active && this.curses.returnQueue.length === 0;
+  }
+
+  /** destrói a peça ativa sem evento e sem contar como perdida */
+  discardActive(): void {
+    if (!this.active) return;
+    this.world.destroyBody(this.active.body);
+    this.active = null;
+  }
+
+  /** peças de pé: corpos de peça (fora blocos de água) + um por grupo de água ainda no tabuleiro */
+  standingPieces(): number {
+    let n = 0;
+    const groups = new Set<number>();
+    for (const b of this.placed) {
+      const d = b.getUserData() as BodyData;
+      if (d.kind !== 'piece') continue;
+      if (d.def !== WATER_CELL) n++;
+      else if (d.group !== undefined) groups.add(d.group);
+      else n++; // bloco de água sem grupo: conta por si
+    }
+    return n + groups.size;
   }
 
   spawnHeight() {
@@ -402,7 +439,10 @@ export class Board {
     // peça de sabão que caiu volta antes da próxima
     const returned = this.curses.returnQueue.shift();
     const def = returned ?? this.next;
-    if (!returned) this.next = this.bag.next();
+    if (!returned) {
+      this.next = this.bag.next();
+      this.spawnCount++;
+    }
     // alinha à grade de meio bloco conforme a largura da peça
     const xs = def.cells.map((c) => c[0]);
     const width = Math.max(...xs) - Math.min(...xs) + 1;
@@ -515,7 +555,7 @@ export class Board {
 
   step(dt: number, input: Input) {
     const p = this.p;
-    if (!this.active && !this.spawnPaused) {
+    if (!this.active && !this.spawnPaused && (this.spawnCount < this.spawnLimit || this.curses.returnQueue.length > 0)) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) this.spawn();
     }
@@ -594,6 +634,7 @@ export class Board {
         // peça já posicionada que caiu conta como perdida (inclusive sabão)
         const lp = b.getPosition();
         this.events.push({ type: 'lost', x: lp.x, y: lp.y });
+        this.onLost(lp.x, lp.y);
         this.removePiece(b);
         this.lost++;
       }
@@ -602,6 +643,7 @@ export class Board {
       const a = this.active;
       const ap = a.body.getPosition();
       this.events.push({ type: 'lost', x: ap.x, y: ap.y });
+      this.onLost(ap.x, ap.y);
       this.world.destroyBody(a.body);
       this.active = null;
       // sabão descartado sem nunca ter encostado na torre: volta como próxima peça

@@ -3,20 +3,23 @@ import type { Board, PieceData } from './board';
 import { WATER_CELL } from './pieces';
 
 export type Element = 'air' | 'earth' | 'water' | 'fire';
+/** Vida não é elemento de maldição: só existe como magia da Sobrevivência */
+export type SpellElement = Element | 'life';
 export interface Spell {
-  element: Element;
+  element: SpellElement;
   arcane: boolean;
 }
 
 export const ELEMENTS: Element[] = ['air', 'earth', 'water', 'fire'];
-export const ELEMENT_COLOR: Record<Element, string> = {
+export const ELEMENT_COLOR: Record<SpellElement, string> = {
   air: '#bfeaff',
   earth: '#9ccc4f',
   water: '#4aa8ff',
   fire: '#ff7a2a',
+  life: '#4ee07a',
 };
 export const ARCANE_COLOR = '#c07bff';
-export const ELEMENT_NAME: Record<Element, string> = { air: 'Ar', earth: 'Terra', water: 'Água', fire: 'Fogo' };
+export const ELEMENT_NAME: Record<SpellElement, string> = { air: 'Ar', earth: 'Terra', water: 'Água', fire: 'Fogo', life: 'Vida' };
 
 export interface FloatIslandData {
   kind: 'floatIsland';
@@ -79,6 +82,8 @@ export class Spells {
   floatIslands: Body[] = [];
   /** blocos de água recém-formados: por alguns segundos escorregam para buracos logo abaixo */
   waterCells = new Map<Body, number>();
+  /** contador de liquefações (número de grupo das células de água) */
+  private waterGroupSeq = 0;
   /** de onde saem as bolas de fogo (espada do cavaleiro), atualizado pela tela */
   origin = { x: -6, y: 8 };
 
@@ -134,6 +139,9 @@ export class Spells {
     };
 
     switch (s.element) {
+      case 'life':
+        g.onLifeSpell(s.arcane);
+        break;
       case 'air':
         enchantActiveOrQueue('air', s.arcane ? ARCANE_COUNT : 1);
         break;
@@ -201,6 +209,7 @@ export class Spells {
   private liquefy(body: Body) {
     const g = this.g;
     const def = (body.getUserData() as PieceData).def;
+    const group = ++this.waterGroupSeq;
     const pts: { x: number; y: number }[] = [];
     for (const [cx, cy] of def.cells) {
       const wp = body.getWorldPoint({ x: cx, y: cy });
@@ -236,7 +245,7 @@ export class Spells {
     for (const pt of pts) {
       const cell = g.createPieceBody(WATER_CELL, pt.x, pt.y);
       cell.setFixedRotation(true);
-      cell.setUserData({ kind: 'piece', def: WATER_CELL, state: 'placed', enchant: 'water' } satisfies PieceData);
+      cell.setUserData({ kind: 'piece', def: WATER_CELL, state: 'placed', enchant: 'water', group } satisfies PieceData);
       g.addPlaced(cell);
       this.waterCells.set(cell, WATER_SETTLE_TIME);
     }

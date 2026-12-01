@@ -92,3 +92,25 @@ describe('feedback: peça solta', () => {
     expect(b.placed.has(rel)).toBe(false); // destruída: nenhum "Perfeito!" agendado
   });
 });
+
+describe('regras: peças de pé', () => {
+  it('Água arcana conta 1, peça destruída sai da conta', () => {
+    const b = new Board({ ...DEFAULTS });
+    b.spawnPaused = true;
+    drop(b, 'O', 0);
+    drop(b, 'I', 0.5, 1, 'water');
+    expect(b.standingPieces()).toBe(2);
+    const first = [...b.placed].find((p) => (p.getUserData() as { def: { name: string } }).def.name === 'O')!;
+    b.removePiece(first);
+    expect(b.standingPieces()).toBe(1);
+  });
+
+  it('peça fora da ilha que caiu não conta', () => {
+    const b = new Board({ ...DEFAULTS });
+    b.spawnPaused = true;
+    drop(b, 'O', 0);
+    expect(b.standingPieces()).toBe(1);
+    b.removePiece([...b.placed][0]);
+    expect(b.standingPieces()).toBe(0);
+  });
+});

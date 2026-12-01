@@ -36,7 +36,7 @@ export function cuesFor(ev: GameEvent, who: { human: boolean; solo: boolean; pan
     case 'land': return mk('land', ev.strength);
     case 'hit': return mk('hit', ev.strength);
     case 'spellReady': return mk('spellReady');
-    case 'cast': return mk(CAST[ev.spell.element], 1, ev.spell.arcane);
+    case 'cast': return mk(ev.spell.element === 'life' ? 'lifeGained' : CAST[ev.spell.element], 1, ev.spell.arcane);
     case 'explode': return mk('explode');
     case 'meteorHit': return mk('explode');
     case 'bubblePop': return mk('bubblePop');

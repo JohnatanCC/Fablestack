@@ -7,7 +7,7 @@ export type SfxName =
   | 'castAir' | 'castEarth' | 'castWater' | 'castFire' | 'bubblePop'
   | 'curseLightning' | 'curseQuake' | 'curseSoap' | 'curseFireball' | 'curseCloud'
   | 'curseWeed' | 'curseStorm' | 'curseMeteor' | 'explode'
-  | 'channel' | 'victory' | 'defeat' | 'click';
+  | 'lifeGained' | 'channel' | 'victory' | 'defeat' | 'click';
 
 export interface Recipe {
   wave: 'square' | 'triangle' | 'sawtooth' | 'sine' | 'noise';
@@ -37,6 +37,7 @@ export const RECIPES: Record<SfxName, Recipe> = {
   castEarth: { wave: 'triangle', f0: 110, f1: 50, dur: 0.3, attack: 0.003, vol: 0.45, minInterval: 100 },
   castWater: { wave: 'sine', f0: 400, dur: 0.3, attack: 0.002, arp: [0, 5, 9, 14, 9, 17], vol: 0.25, minInterval: 100 },
   castFire: { wave: 'noise', f0: 3500, f1: 500, dur: 0.35, attack: 0.002, vol: 0.28, minInterval: 100 },
+  lifeGained: { wave: 'square', f0: 784, dur: 0.32, attack: 0.002, arp: [0, 4, 7, 12], vol: 0.2, minInterval: 150 },
   bubblePop: { wave: 'sine', f0: 900, f1: 1800, dur: 0.06, attack: 0.001, vol: 0.2, minInterval: 40 },
   curseLightning: { wave: 'noise', f0: 8000, f1: 800, dur: 0.3, attack: 0.001, vol: 0.5, minInterval: 100 },
   curseQuake: { wave: 'sawtooth', f0: 38, f1: 30, dur: 1.4, attack: 0.1, vol: 0.5, minInterval: 200, vib: { rate: 14, depth: 6 }, sustained: true },

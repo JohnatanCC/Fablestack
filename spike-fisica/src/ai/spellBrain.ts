@@ -33,6 +33,7 @@ export function shouldCast(
   if (rng() < skip) return false;
   const hasActive = !!board.active;
 
+  if (s.element === 'life') return true; // Vida: lança sempre
   if (s.arcane) {
     switch (s.element) {
       case 'air':
