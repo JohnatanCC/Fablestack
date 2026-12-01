@@ -120,9 +120,9 @@ const RANGE_FADE = 260;
  * [ampliação, desfoque (px), cor, força da tinta, parallax, base (blocos acima do buraco), deslocamento]
  */
 const RANGES: [number, number, [number, number, number], number, number, number, number][] = [
-  [3, 2, [124, 164, 244], 0.94, 0.14, -1.5, 0],
-  [2.3, 1.3, [100, 134, 236], 0.9, 0.22, -1.6, 420],
-  [1.7, 0.6, [78, 100, 216], 0.84, 0.32, -1.7, 150],
+  [3, 2, [44, 52, 140], 0.94, 0.14, -1.5, 0],
+  [2.3, 1.3, [54, 62, 160], 0.88, 0.22, -1.6, 420],
+  [1.7, 0.6, [66, 74, 184], 0.72, 0.32, -1.7, 150],
 ];
 /** patamar: a serra em cima e, embaixo dela, a rocha se desfazendo na névoa da parede */
 function terrace(ridge: HTMLCanvasElement, col: [number, number, number], fadeH: number): HTMLCanvasElement {
@@ -191,27 +191,27 @@ function build(): Built {
   const tusks = [g('caverna/presa-a'), g('caverna/presa-b'), g('caverna/presa-c')];
   return {
     // parede: teto mais escuro, névoa clara no meio (como luz ao fundo da caverna), violeta embaixo
-    wall: gradStrip(256, [[0, '#3443ae'], [0.3, '#4a66d2'], [0.58, '#5f8cec'], [0.82, '#4650c2'], [1, '#342a92']]),
+    wall: gradStrip(256, [[0, '#1c2270'], [0.3, '#262f8a'], [0.58, '#2f409e'], [0.82, '#262680'], [1, '#1e1762']]),
     // rocha da parede do fundo (grande e desbotada pela névoa) e colunas que ligam o chão ao teto
-    rock: layer(g('caverna/parede'), 0.5, [84, 104, 214], 2),
-    columns: COLUMNS.map(([scale, , , tint]) => layer(g('caverna/coluna'), tint, [86, 106, 216], scale)),
+    rock: layer(g('caverna/parede'), 0.55, [40, 48, 134], 2),
+    columns: COLUMNS.map(([scale, , , tint]) => layer(g('caverna/coluna'), tint, [38, 44, 126], scale)),
     // serras em profundidade: quanto mais longe, maior, mais clara e mais fora de foco
     ranges: RANGES.map(([scale, blur, color, tint]) => terrace(layer(g('caverna/estacas'), tint, color, scale, blur), color, RANGE_FADE)),
-    tusksHuge: tusks.map((t) => layer(t, 0.82, [128, 160, 240], 2.6, 1.2)),
+    tusksHuge: tusks.map((t) => layer(t, 0.8, [70, 84, 176], 2.6, 1.2)),
     sky: gradStrip(128, [[0, '#0e1238'], [0.6, '#1c2a6a'], [1, '#34509c']]),
     // claridade fria que entra pela boca da caverna
-    light: gradStrip(128, [[0, 'rgba(150,210,255,0.55)'], [1, 'rgba(150,210,255,0)']]),
+    light: gradStrip(128, [[0, 'rgba(120,180,255,0.4)'], [1, 'rgba(120,180,255,0)']]),
     moon: buildMoon(),
     smoke: [layer(g('cenario/nuvem-longa'), 0.72, [58, 70, 140]), layer(g('cenario/nuvem-g1'), 0.8, [44, 54, 120])],
-    rim: layer(g('caverna/estacas'), 0.9, [71, 92, 200], 2),
+    rim: layer(g('caverna/estacas'), 0.9, [34, 42, 124], 2),
     // fósseis presos à parede do fundo: grandes, na cor da névoa, levemente fora de foco
     fossils: [
       layer(g('caverna/fossil-cranio'), 0.76, FOSSIL, 3.4, 0.9),
       layer(g('caverna/fossil-espinha'), 0.78, FOSSIL, 3.4, 0.9),
       layer(g('caverna/fossil-garra'), 0.77, FOSSIL, 3, 0.9),
     ],
-    ridge: layer(g('caverna/estacas'), 0.5, [58, 56, 170], 1.5),
-    tusksBack: tusks.map((t) => layer(t, 0.55, WALL, 1.5)),
+    ridge: layer(g('caverna/estacas'), 0.22, [58, 56, 170], 1.5),
+    tusksBack: tusks.map((t) => layer(t, 0.42, WALL, 1.5)),
     tusksFront: tusks.map((t) => layer(t, 0.16, WALL)),
     ceiling: layer(g('caverna/estalactites'), 0.18, DEEP, 1.5),
     stakesBack: layer(g('caverna/estacas'), 0.28, DEEP),
@@ -264,7 +264,7 @@ function scatter(ctx: CanvasRenderingContext2D, v: SceneView, src: HTMLCanvasEle
 }
 
 /** cor dos fósseis na parede (osso visto através da névoa azul) */
-const FOSSIL: [number, number, number] = [106, 124, 222];
+const FOSSIL: [number, number, number] = [62, 74, 168];
 /**
  * A parede do fundo é um só plano: tudo que está preso nela anda com o mesmo parallax, nos dois eixos,
  * para nada parecer solto. Com esse parallax a parede só desliza ~0,3 bloco por bloco de subida, então
