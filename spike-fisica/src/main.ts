@@ -33,6 +33,9 @@ const configFromParams = (): MatchConfig => ({
 const match = new Match(params, configFromParams(), new HumanController(controls),
   (_i, d) => new AIController(d));
 const fx = new Effects(params);
+fx.theme = match.theme;
+// depuração: expõe a partida no console (só em desenvolvimento)
+if (import.meta.env.DEV) (window as any).match = match;
 
 /** câmera solo (só a torre do jogador) ou global; o Treino é sempre solo */
 const isSolo = () => view.solo || !isRace(match);
@@ -505,6 +508,7 @@ function frame(now: number) {
     }
     pl.board.events.length = 0;
   }
+  fx.theme = match.theme;
   handleMatchEvents();
   updateSfx(pulses, live, solo);
   trackFeedback();

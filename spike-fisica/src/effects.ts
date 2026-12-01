@@ -2,6 +2,7 @@ import type { Body } from 'planck';
 import type { GameEvent } from './board';
 import type { Params } from './config';
 import type { ArtId } from './pieces';
+import type { Theme } from './modes/types';
 import { ARCANE_COLOR, ELEMENT_COLOR } from './spells';
 
 interface Wobble {
@@ -69,6 +70,10 @@ export class Effects {
   shakeY = 0;
   /** clarão branco na tela (0..1), usado pelo raio */
   flash = 0;
+  /** clarão vermelho (0..1, cai em ~0,25 s) quando uma peça cai no buraco da caverna */
+  redFlash = 0;
+  /** cenário atual: na caverna a peça perdida vira poeira de pedra, não splash */
+  theme: Theme = 'sky';
 
   constructor(private p: Params) {}
 
@@ -177,7 +182,8 @@ export class Effects {
         this.ring(ev.x + offsetX, ev.y, 3, 0.45, '255,150,40');
         return;
       case 'lost':
-        this.splash(ev.x + offsetX);
+        if (this.theme === 'cave') this.stoneDust(ev.x + offsetX);
+        else this.splash(ev.x + offsetX);
         return;
       case 'bubblePop':
         this.shake(0.06 * p.shakeAmount * sw);
@@ -279,6 +285,18 @@ export class Effects {
     }
   }
 
+  /** peça que some no escuro da caverna: poeira de pedra subindo do buraco + clarão vermelho */
+  private stoneDust(x: number) {
+    this.redFlash = 1;
+    for (let i = 0; i < 14; i++) {
+      const max = 0.5 + Math.random() * 0.4;
+      this.puffs.push({
+        x: x + (Math.random() - 0.5) * 1, y: SEA_Y, vx: (Math.random() - 0.5) * 2.5, vy: 1 + Math.random() * 3, life: max, max,
+        size: 0.16 + Math.random() * 0.12, color: i % 3 === 0 ? '120,96,86' : '165,165,172', gravity: 4, grow: true,
+      });
+    }
+  }
+
   private shake(amp: number) {
     if (amp <= 0) return;
     this.shakeAmp = Math.max(this.shakeAmp * (this.shakeT / SHAKE_DUR), amp);
@@ -316,6 +334,7 @@ export class Effects {
 
   update(dt: number) {
     this.flash = Math.max(0, this.flash - dt * 4);
+    this.redFlash = Math.max(0, this.redFlash - dt * 4);
     if (this.shakeT > 0) {
       this.shakeT = Math.max(0, this.shakeT - dt);
       const k = this.shakeAmp * (this.shakeT / SHAKE_DUR);
@@ -422,6 +441,7 @@ export class Effects {
     this.rings = [];
     this.beams = [];
     this.shakeT = 0;
+    this.redFlash = 0;
   }
 }
 

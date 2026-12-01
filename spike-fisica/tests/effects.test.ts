@@ -80,6 +80,26 @@ describe('Effects', () => {
     expect(fx.particleXs().every((x) => Math.abs(x - 13) < 1)).toBe(true);
   });
 
+  it('na caverna, lost gera poeira de pedra (sem água) e clarão vermelho', () => {
+    const fx = new Effects({ ...DEFAULTS });
+    fx.theme = 'cave';
+    fx.handle({ type: 'lost', x: 0, y: -13 }, 0, 1);
+    expect(fx.particleCount).toBeGreaterThan(0);
+    expect(fx.particleColors()).not.toContain('60,150,255');
+    expect(fx.particleColors()).not.toContain('255,255,255');
+    expect(fx.redFlash).toBeGreaterThan(0);
+    fx.update(0.5);
+    expect(fx.redFlash).toBe(0);
+  });
+
+  it('no céu, lost continua com splash e sem clarão vermelho', () => {
+    const fx = new Effects({ ...DEFAULTS });
+    fx.theme = 'sky';
+    fx.handle({ type: 'lost', x: 0, y: -13 }, 0, 1);
+    expect(fx.particleColors()).toContain('60,150,255');
+    expect(fx.redFlash).toBe(0);
+  });
+
   it('land dust is coloured by material; hit emits sparks', () => {
     const fx = new Effects({ ...DEFAULTS });
     fx.handle({ type: 'land', points: pts, strength: 1, bodies: [fakeBody('crate')] }, 0);

@@ -4,6 +4,7 @@ import type { Effects } from './effects';
 import { drawPieceArt, drawPieceDeco } from './art';
 import { ELEMENT_COLOR, FLOAT_WARN, FloatIslandData, floatBob, floatStrength } from './spells';
 import type { Projectile } from './curses';
+import type { Theme } from './modes/types';
 
 /**
  * Desenha uma torre (ilha, peças, enfeites, feitiços e maldições) de um tabuleiro.
@@ -20,6 +21,7 @@ export function drawBoard(
   view: { debug: boolean; time: number },
   fx: Effects,
   offsetX: number,
+  theme: Theme = 'sky',
 ) {
   const toX = (x: number) => toXg(x + offsetX);
 
@@ -34,9 +36,11 @@ export function drawBoard(
 
   // ilha
   const iw = g.p.islandWidth;
-  ctx.fillStyle = '#7b5a3c';
+  // céu: terra com grama; caverna: plataforma de pedra com borda clara
+  const cave = theme === 'cave';
+  ctx.fillStyle = cave ? '#5d6068' : '#7b5a3c';
   ctx.fillRect(toX(-iw / 2), toY(0), iw * ppu, 2 * ppu);
-  ctx.fillStyle = '#5fae4e';
+  ctx.fillStyle = cave ? '#b4bac6' : '#5fae4e';
   ctx.fillRect(toX(-iw / 2), toY(0), iw * ppu, Math.max(2, ppu * 0.25));
 
   // ilhas flutuantes (Terra arcana)
@@ -48,7 +52,7 @@ export function drawBoard(
     ctx.beginPath();
     ctx.ellipse(toX(p.x), yb + ppu * 0.5, (x1 - x0) * 0.45, ppu * 0.35, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#7b5a3c';
+    ctx.fillStyle = cave ? '#5d6068' : '#7b5a3c';
     ctx.beginPath();
     ctx.moveTo(x0, yt);
     ctx.lineTo(x1, yt);
@@ -57,7 +61,7 @@ export function drawBoard(
     ctx.lineTo(x0 + ppu * 0.3, yb);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#5fae4e';
+    ctx.fillStyle = cave ? '#b4bac6' : '#5fae4e';
     ctx.fillRect(x0, yt, x1 - x0, Math.max(2, ppu * 0.22));
   }
 

@@ -4,6 +4,7 @@ import { CHANNEL_TIME, type Match } from './match';
 import { drawKnight, KnightState } from './knight';
 import { drawBoard } from './renderBoard';
 import type { FloatTexts } from './feedback';
+import { caveBackdrop, drawPit, drawTorches } from './cave';
 
 export interface View {
   cam: Cam; // câmera global (centro em unidades de mundo + altura vista)
@@ -27,13 +28,21 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
   const toX = (x: number) => w / 2 + (x - cam.x + fx.shakeX) * ppu;
   const toY = (y: number) => h / 2 - (y + fx.shakeY - cam.y) * ppu;
 
-  // céu (faixa de 1 px de largura, desenhada uma vez por altura e esticada)
-  ctx.drawImage(skyStrip(h), 0, 0, w, h);
+  const cave = match.theme === 'cave';
+  if (cave) {
+    // caverna: fundo em cache (gradiente + estalactites) e tochas/cristais com brilho em sprite
+    ctx.drawImage(caveBackdrop(w, h), 0, 0, w, h);
+    drawTorches(ctx, w, h, toX, toY, ppu, view.time);
+  } else {
+    // céu (faixa de 1 px de largura, desenhada uma vez por altura e esticada)
+    ctx.drawImage(skyStrip(h), 0, 0, w, h);
+  }
 
   // linhas de altura a cada 5 blocos (tracejado e números vêm de sprites em cache:
   // nada de setLineDash nem de trocar ctx.font a cada quadro)
   const fontPx = Math.max(8, Math.round(ppu * 0.5));
   const dash = dashStrip(w);
+  if (cave) ctx.globalAlpha = 0.55; // linhas mais discretas na caverna
   for (let y = 5; y < cam.y + cam.viewHeight; y += 5) {
     const row = Math.round(toY(y));
     if (row + 0.5 < 0 || row + 0.5 > h) continue;
@@ -41,18 +50,23 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
     const lbl = label(y, fontPx);
     ctx.drawImage(lbl.c, 4, row - 3 - lbl.base);
   }
+  if (cave) ctx.globalAlpha = 1;
 
-  // água
-  const waterY = toY(-1.4);
-  ctx.fillStyle = '#4a5fb8';
-  ctx.fillRect(0, waterY, w, h - waterY);
+  if (cave) {
+    drawPit(ctx, w, h, toX, toY, ppu, view.time);
+  } else {
+    // água
+    const waterY = toY(-1.4);
+    ctx.fillStyle = '#4a5fb8';
+    ctx.fillRect(0, waterY, w, h - waterY);
+  }
 
   // Gema: linha tracejada sobre cada ilha (atrás das torres)
   const race = isRace(match);
   if (race) drawGemLines(ctx, match, toX, toY, p.gemHeight, p.islandWidth);
 
   // uma torre por jogador, cada uma na sua ilha
-  for (const pl of match.players) drawBoard(ctx, h, pl.board, toX, toY, ppu, view, fx, match.islandX(pl.index));
+  for (const pl of match.players) drawBoard(ctx, h, pl.board, toX, toY, ppu, view, fx, match.islandX(pl.index), match.theme);
 
   if (race) drawGemAndChannel(ctx, match, toX, toY, ppu, view.time, p.gemHeight);
 
@@ -66,6 +80,13 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
   if (fx.flash > 0) {
     ctx.globalAlpha = fx.flash * 0.55;
     ctx.fillStyle = '#fffff0';
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalAlpha = 1;
+  }
+  // clarão vermelho (peça perdida na caverna): como o do raio, só que vermelho e mais fraco
+  if (fx.redFlash > 0) {
+    ctx.globalAlpha = fx.redFlash * 0.3;
+    ctx.fillStyle = '#ff2a2a';
     ctx.fillRect(0, 0, w, h);
     ctx.globalAlpha = 1;
   }
