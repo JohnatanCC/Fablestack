@@ -364,7 +364,6 @@ $('b-copy').onclick = async () => {
 function handleMatchEvents() {
   for (const ev of match.events) {
     if (ev.type === 'victory') {
-      stopSfx();
       const w = match.players[ev.winner];
       if (w) {
         fx.victory(
@@ -373,7 +372,10 @@ function handleMatchEvents() {
           match.players.filter((pl) => pl !== w).map((pl) => ({ x: match.islandX(pl.index), top: pl.board.towerTop })),
         );
       }
-      playSfx(match.players[ev.winner]?.human ? 'victory' : 'defeat', { priority: 3 });
+    } else if (ev.type === 'ended') {
+      stopSfx();
+      const won = ev.result.winner !== null && !!match.players[ev.result.winner]?.human;
+      playSfx(won ? 'victory' : 'defeat', { priority: 3 });
     }
   }
   match.events.length = 0;

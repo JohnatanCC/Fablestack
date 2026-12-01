@@ -1,6 +1,8 @@
 import { Board } from './board';
 import type { Params } from './config';
 import { EMPTY_INPUT, type Controller, type Difficulty, type MatchView } from './controllers';
+import { rulesFor } from './modes';
+import type { GameMode, MatchResult, ModeRules, Theme } from './modes/types';
 
 export type Animal = 'cat' | 'fox' | 'rabbit' | 'bear';
 const AI_ANIMALS: Animal[] = ['fox', 'rabbit', 'bear'];
@@ -15,12 +17,14 @@ export interface Player {
 }
 
 export interface MatchConfig {
-  mode: 'race' | 'training';
+  mode: GameMode;
   aiCount: 1 | 2 | 3;
   difficulty: Difficulty;
 }
 
-export type MatchEvent = { type: 'victory'; winner: number };
+export type MatchEvent =
+  | { type: 'victory'; winner: number }
+  | { type: 'ended'; result: MatchResult };
 
 export const ISLAND_SPACING = 20;
 export const CHANNEL_TIME = 3;
@@ -30,6 +34,8 @@ export class Match {
   players: Player[] = [];
   state: 'playing' | 'ended' = 'playing';
   winner: Player | null = null;
+  result: MatchResult | null = null;
+  rules!: ModeRules;
   magicCharge = 0;
   spellsSinceCurse = 0;
   events: MatchEvent[] = [];
@@ -43,8 +49,16 @@ export class Match {
     this.build();
   }
 
-  get mode(): 'race' | 'training' {
+  get mode(): GameMode {
     return this.cfg.mode;
+  }
+
+  get theme(): Theme {
+    return this.rules.theme;
+  }
+
+  get params(): Params {
+    return this.p;
   }
 
   get aiCount(): 1 | 2 | 3 {
@@ -65,7 +79,8 @@ export class Match {
 
   private build() {
     this.players = [];
-    const count = this.cfg.mode === 'training' ? 1 : 1 + this.cfg.aiCount;
+    this.rules = rulesFor(this.cfg.mode);
+    const count = this.rules.playerCount(this.cfg.aiCount);
     for (let i = 0; i < count; i++) {
       const player: Player = {
         index: i,
@@ -75,11 +90,9 @@ export class Match {
         human: i === 0,
         channel: 0,
       };
-      if (this.cfg.mode === 'race') {
-        player.board.onCurseCast = (c) => { this.curseTarget(player)?.board.receiveCurse(c); };
-      }
       this.players.push(player);
     }
+    this.rules.setup(this);
   }
 
   restart(cfg?: MatchConfig) {
@@ -90,6 +103,7 @@ export class Match {
     this.spellsSinceCurse = 0;
     this.state = 'playing';
     this.winner = null;
+    this.result = null;
     this.events = [];
   }
 
@@ -123,57 +137,44 @@ export class Match {
     for (const pl of this.players) {
       const ctx: MatchView = {
         opponents: this.players.filter((o) => o !== pl).map((o) => o.board),
-        gemHeight: this.p.gemHeight,
+        gemHeight: this.rules.gemHeight(this.p),
         timeToSwap: this.p.spellInterval - this.magicCharge,
         mayThink: pl.controller.wantsToThink ? pl === thinker : true,
       };
+      if (this.rules.frozen(pl)) continue;
       pl.board.step(dt, playing ? pl.controller.poll(dt, pl.board, ctx) : EMPTY_INPUT);
     }
     if (!playing) return;
-    if (this.cfg.mode === 'race') this.updateGem();
+    this.rules.step(this, dt);
     if (this.state !== 'playing') return;
     this.magicCharge += dt;
     if (this.magicCharge >= this.p.spellInterval) {
       this.magicCharge = 0;
-      for (const pl of this.players) {
+      const receivers = this.players.filter((pl) => this.rules.receivesMagic(pl));
+      for (const pl of receivers) {
         pl.board.spells.slot = null;
         pl.board.curses.slot = null;
       }
       if (this.nextIsCurse) {
-        for (const pl of this.players) pl.board.curses.grant();
+        for (const pl of receivers) pl.board.curses.grant();
         this.spellsSinceCurse = 0;
       } else {
-        for (const pl of this.players) pl.board.spells.grant();
+        for (const pl of receivers) pl.board.spells.grant(this.rules.pickSpell(this, pl));
         this.spellsSinceCurse++;
       }
     }
   }
 
-  private updateGem() {
-    for (const pl of this.players) {
-      const atGem = pl.board.towerTop >= this.p.gemHeight;
-      pl.board.spawnPaused = atGem;
-      pl.channel = atGem ? Math.min(pl.board.stableTime, CHANNEL_TIME) : 0;
-      if (pl.channel >= CHANNEL_TIME) {
-        this.state = 'ended';
-        this.winner = pl;
-        this.events.push({ type: 'victory', winner: pl.index });
-        for (const other of this.players) {
-          other.board.spawnPaused = true;
-          if (other !== pl) other.board.shatter();
-        }
-        return;
-      }
-    }
+  /** Encerra a partida (chamado pelas regras do modo). */
+  end(result: MatchResult) {
+    this.state = 'ended';
+    this.winner = result.winner === null ? null : this.players[result.winner];
+    this.result = result;
+    this.events.push({ type: 'ended', result });
   }
 
   curseTarget(from: Player): Player | null {
-    let best: Player | null = null;
-    for (const pl of this.players) {
-      if (pl === from) continue;
-      if (!best || pl.board.towerTop > best.board.towerTop) best = pl;
-    }
-    return best;
+    return this.rules.curseTarget(this, from);
   }
 
   islandX(index: number): number {
