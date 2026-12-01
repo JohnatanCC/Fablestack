@@ -2,6 +2,12 @@
 // Será trocado pela arte do PixelLab; aqui só serve para sentir o jogo.
 
 import type { Animal } from './match';
+import { bentoReady, bentoTipLocal, drawBento } from './sprites';
+
+/** TESTE: o gato do jogador é desenhado como o Dom Bento montado no Pirulito (PixelLab) quando os sprites carregam */
+function usesBento(k: KnightState) {
+  return k.animal === 'cat' && bentoReady();
+}
 
 export interface KnightState {
   x: number; // mundo (centro da nuvem)
@@ -52,6 +58,10 @@ function col<T extends string | CanvasGradient | CanvasPattern>(c: T): T {
 
 /** ponta da espada em coordenadas de mundo (de onde saem as magias) */
 export function swordTip(k: KnightState) {
+  if (usesBento(k)) {
+    const p = bentoTipLocal(k.t);
+    return { x: k.x + p.x * k.facing, y: k.y + bob(k) + p.y };
+  }
   const a = swordAngle(k);
   const hx = k.x + 0.5 * k.facing;
   const hy = k.y + bob(k) + 1.05;
@@ -98,6 +108,20 @@ export function drawKnight(
   const casting = k.castT > 0;
   const glow = casting ? Math.sin((1 - k.castT / CAST_TIME) * Math.PI) : 0;
 
+  if (usesBento(k)) {
+    // montado no Pirulito: o brilho mágico substitui a nuvem
+    drawBento(ctx, k.t, u, !!k.grey);
+    // aura da magia na ponta da espada (sem animação de lançar ainda)
+    if (casting) {
+      const p = bentoTipLocal(k.t);
+      ctx.fillStyle = col(withAlpha(k.castColor, 0.45 * glow));
+      circle(ctx, p.x * u, -p.y * u, (0.35 + glow * 0.45) * u);
+    }
+    ctx.restore();
+    greyOn = false;
+    return;
+  }
+
   // capa
   ctx.fillStyle = col('#c2413b');
   ctx.strokeStyle = col(outline);
@@ -129,13 +153,7 @@ export function drawKnight(
   ctx.fill();
 
   // nuvem roxa (por cima das pernas)
-  const puffs: [number, number, number][] = [[-0.75, -0.05, 0.42], [-0.25, 0.08, 0.5], [0.3, 0.05, 0.48], [0.8, -0.05, 0.4]];
-  ctx.fillStyle = col('#6a4bb0');
-  for (const [x, y, r] of puffs) circle(ctx, x * u, (-y + 0.12) * u, r * u);
-  ctx.fillStyle = col('#9a78e0');
-  for (const [x, y, r] of puffs) circle(ctx, x * u, -y * u, r * u * 0.92);
-  ctx.fillStyle = col('rgba(255,255,255,0.35)');
-  for (const [x, y, r] of puffs) circle(ctx, (x - 0.1) * u, (-y - 0.15) * u, r * u * 0.35);
+  drawCloud(ctx, u);
 
   // cabeça do bicho com elmo
   drawHead(ctx, k.animal, 0, -1.85 * u, 0.5 * u);
@@ -185,6 +203,16 @@ export function drawKnight(
 
   ctx.restore();
   greyOn = false;
+}
+
+function drawCloud(ctx: CanvasRenderingContext2D, u: number) {
+  const puffs: [number, number, number][] = [[-0.75, -0.05, 0.42], [-0.25, 0.08, 0.5], [0.3, 0.05, 0.48], [0.8, -0.05, 0.4]];
+  ctx.fillStyle = col('#6a4bb0');
+  for (const [x, y, r] of puffs) circle(ctx, x * u, (-y + 0.12) * u, r * u);
+  ctx.fillStyle = col('#9a78e0');
+  for (const [x, y, r] of puffs) circle(ctx, x * u, -y * u, r * u * 0.92);
+  ctx.fillStyle = col('rgba(255,255,255,0.35)');
+  for (const [x, y, r] of puffs) circle(ctx, (x - 0.1) * u, (-y - 0.15) * u, r * u * 0.35);
 }
 
 function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {

@@ -1,0 +1,18 @@
+{
+  "dom-bento-montado": {
+    "width": 76,
+    "height": 92,
+    "seat": {
+      "x": 41,
+      "y": 71
+    }
+  },
+  "pirulito": {
+    "width": 123,
+    "height": 94,
+    "seat": {
+      "x": 59,
+      "y": 44
+    }
+  }
+}
