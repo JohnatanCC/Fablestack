@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { DEFAULTS } from '../src/config';
 import { EMPTY_INPUT, type Controller } from '../src/controllers';
 import { Match, type MatchConfig } from '../src/match';
-import { cameraTarget, MAX_VIEW_HEIGHT } from '../src/camera';
+import { cameraTarget, MAX_VIEW_HEIGHT, TRAIL_DEPTH } from '../src/camera';
 
 const DT = 1 / 60;
 const idle: Controller = { poll: () => EMPTY_INPUT };
@@ -43,6 +43,34 @@ describe('cameraTarget', () => {
     const c = cameraTarget(m, 16 / 9, false, DEFAULTS);
     expect(c.y).toBeGreaterThanOrEqual(12 - c.viewHeight / 2 + 1);
     expect(top).toBeLessThanOrEqual(c.y + c.viewHeight / 2);
+  });
+
+  it('global keeps the trailing tower in view when the leader is far ahead', () => {
+    const m = mk(race(1));
+    m.players[0].board.towerTop = 7.8; // o humano ficou para trás (caso do print)
+    m.players[1].board.towerTop = 22; // a IA disparou
+    const c = cameraTarget(m, 16 / 9, false, DEFAULTS);
+    const bottom = c.y - c.viewHeight / 2;
+    const top = c.y + c.viewHeight / 2;
+    expect(bottom).toBeLessThanOrEqual(7.8 - TRAIL_DEPTH + 1e-9); // vê bem a torre de quem está atrás
+    expect(top).toBeGreaterThanOrEqual(22 + 4); // e ainda vê a peça nova do líder
+  });
+
+  it('global shows the island bases while the trailing tower is short', () => {
+    const m = mk(race(2));
+    m.players[0].board.towerTop = 3;
+    m.players[2].board.towerTop = 25;
+    const c = cameraTarget(m, 16 / 9, false, DEFAULTS);
+    expect(c.y - c.viewHeight / 2).toBeLessThanOrEqual(0);
+  });
+
+  it('global stays tight when towers are close together', () => {
+    const m = mk(race(1));
+    m.players[0].board.towerTop = 20;
+    m.players[1].board.towerTop = 21;
+    const c = cameraTarget(m, 16 / 9, false, DEFAULTS);
+    expect(c.viewHeight).toBeLessThan(30); // não afasta à toa
+    expect(c.y - c.viewHeight / 2).toBeGreaterThan(5); // nem fica preso mostrando a ilha
   });
 
   it('zoom never exceeds the max', () => {
