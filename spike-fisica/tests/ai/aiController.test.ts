@@ -98,6 +98,8 @@ describe('AIController', () => {
       castNow = true;
       m.step(DT);
       castNow = false;
+      // o lançamento agora espera o disparo do feixe: aplica já, para medir só a reação da IA
+      m.players[0].board.resolvePendingCast();
       expect(b.active?.body).toBe(held);
       m.step(DT);
       expect(ai.planner.starts).toBeGreaterThan(startsBefore);
@@ -296,6 +298,7 @@ describe('AI scheduling and determinism', () => {
       const starts = ai.planner.starts;
       b.spells.grant({ element: 'earth', arcane: false });
       b.step(DT, { ...EMPTY_INPUT, cast: true });
+      b.resolvePendingCast(); // o feitiço agora espera o disparo do feixe
       expect(b.active?.enchant).toBe('earth');
       ai.poll(DT, b, ctx);
       expect(ai.planner.starts).toBe(starts + 1);
