@@ -19,3 +19,12 @@ describe('cenário da caverna', () => {
     expect(caveReady()).toBe(false);
   });
 });
+
+describe('fundo da caverna não vaza para o céu de fora', () => {
+  it('só desenha o que ainda tem parte abaixo da borda', async () => {
+    const { insideCave } = await import('../src/caveScenery');
+    expect(insideCave(120, 50)).toBe(true); // base do fóssil abaixo da borda
+    expect(insideCave(40, 50)).toBe(false); // fóssil inteiro acima da borda: seria desenhado no céu
+    expect(insideCave(40, -10)).toBe(true); // borda fora da tela, lá em cima
+  });
+});

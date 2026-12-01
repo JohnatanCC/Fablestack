@@ -102,7 +102,7 @@ const despeckle = (im, min) => {
   const ch = [];
   for (let k = 0; k < 7; k++) {
     const im = despeckle(await load(B + 'chamas/' + k + '.png'), 6);
-    const c = crop(im, 1, 0, im.w - 2, im.h - 1);
+    const c = crop(im, 3, 0, im.w - 6, im.h - 1);
     ch.push(mirror(c));
   }
   const cs = sheet(ch);

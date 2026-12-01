@@ -26,7 +26,7 @@ const WALL: [number, number, number] = [70, 84, 190];
 const DEEP: [number, number, number] = [28, 22, 78];
 
 const FLAME_FRAMES = 7;
-const FLAME_W = 188;
+const FLAME_W = 180;
 const FLAME_H = 63;
 const BAT_FRAMES = 10;
 const BAT_PX = 64;
@@ -208,6 +208,14 @@ function build(): Built {
 }
 
 // ---------- geometria ----------
+/**
+ * Um objeto do fundo com a borda de baixo em bottomY (y de tela) ainda tem alguma parte dentro da
+ * caverna? A borda da caverna está em edgeY; acima dela (y menor) é o céu de fora.
+ */
+export function insideCave(bottomY: number, edgeY: number): boolean {
+  return bottomY > edgeY;
+}
+
 /** y de tela de um ponto Y (blocos) numa camada com parallax f */
 function py(v: SceneView, Y: number, f: number) {
   return v.toY(Y + (v.cam.y - v.refY) * (1 - f));
@@ -254,7 +262,7 @@ const TUSKS_BACK: [number, number, number][] = [[0, 13, 2], [1, 17, 8], [2, 11, 
 const TUSKS_FRONT: [number, number, number][] = [[1, 19, 5], [0, 23, -8], [2, 29, 12]];
 
 /** morcegos: cada um cruza a tela de tempos em tempos, em altura e sentido sorteados a cada passagem */
-function drawBats(ctx: CanvasRenderingContext2D, v: SceneView) {
+function drawBats(ctx: CanvasRenderingContext2D, v: SceneView, edge: number) {
   const sheet = img.get('caverna/morcego')!;
   const size = v.ppu * 2;
   const periods = [15, 23, 34];
@@ -267,6 +275,7 @@ function drawBats(ctx: CanvasRenderingContext2D, v: SceneView) {
     const right = hash(cycle * 3 + i) > 0.5;
     const x = right ? -size + u * (v.w + 2 * size) : v.w + size - u * (v.w + 2 * size);
     const y = v.h * (0.12 + hash(cycle + i * 11) * 0.42) + Math.sin(u * 14 + i) * 0.6 * v.ppu;
+    if (!insideCave(y - size / 2, edge)) continue; // morcego não sai da caverna
     const frame = Math.floor(v.time * 12 + i * 3) % BAT_FRAMES;
     ctx.drawImage(sheet, frame * BAT_PX, 0, BAT_PX, BAT_PX, Math.round(x - size / 2), Math.round(y - size / 2), size, size);
   }
@@ -278,6 +287,7 @@ export function drawCaveBack(ctx: CanvasRenderingContext2D, v: SceneView): boole
   const b = built ?? (built = build());
   const k = v.ppu / PX;
   const prev = ctx.imageSmoothingEnabled;
+  const prevQ = ctx.imageSmoothingQuality;
   // fundo já é desfocado/degradê: suavização barata basta
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'low';
@@ -307,7 +317,19 @@ export function drawCaveBack(ctx: CanvasRenderingContext2D, v: SceneView): boole
   }
 
   // fósseis gigantes, desbotados e fora de foco
-  for (const [i, period, phase, Y, f] of FOSSILS) scatter(ctx, v, b.fossils[i], period, phase, py(v, PIT_Y + Y, f), f);
+  // (recortados pela borda: nada de fóssil flutuando no céu de fora quando a torre fica muito alta)
+  const clip = edge > 0;
+  if (clip) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, edge, v.w, v.h - edge);
+    ctx.clip();
+  }
+  for (const [i, period, phase, Y, f] of FOSSILS) {
+    const base = py(v, PIT_Y + Y, f);
+    if (insideCave(base, edge)) scatter(ctx, v, b.fossils[i], period, phase, base, f);
+  }
+  if (clip) ctx.restore();
 
   // patamares distantes com presas, para a caverna não ficar vazia quando a torre sobe
   for (let t = 0; t < TERRACES.length; t++) {
@@ -330,7 +352,7 @@ export function drawCaveBack(ctx: CanvasRenderingContext2D, v: SceneView): boole
   // presas da frente, nítidas
   for (const [i, period, phase] of TUSKS_FRONT) scatter(ctx, v, b.tusksFront[i], period, phase, pyGround(v, PIT_Y - 1.6, 0.8), 0.8);
 
-  drawBats(ctx, v);
+  drawBats(ctx, v, edge);
 
   // claridade de fora e estalactites emoldurando o topo (somem para cima quando a caverna abre)
   if (open > 0) {
@@ -343,6 +365,7 @@ export function drawCaveBack(ctx: CanvasRenderingContext2D, v: SceneView): boole
     tileRow(ctx, v, b.ceiling, 0, b.ceiling.width, b.ceiling.height, ch * (1 - open * 1.2) - 0.25 * v.ppu, 0.9);
   }
   ctx.imageSmoothingEnabled = prev;
+  ctx.imageSmoothingQuality = prevQ;
   return true;
 }
 
@@ -352,6 +375,7 @@ export function drawCaveFront(ctx: CanvasRenderingContext2D, v: SceneView) {
   const b = built;
   const k = v.ppu / PX;
   const prev = ctx.imageSmoothingEnabled;
+  const prevQ = ctx.imageSmoothingQuality;
   ctx.imageSmoothingEnabled = k < 1;
   ctx.imageSmoothingQuality = 'high';
   const frame = Math.floor(v.time * 9) % FLAME_FRAMES;
@@ -383,6 +407,7 @@ export function drawCaveFront(ctx: CanvasRenderingContext2D, v: SceneView) {
     }
   }
   ctx.imageSmoothingEnabled = prev;
+  ctx.imageSmoothingQuality = prevQ;
 }
 
 /** base da torre (rocha suspensa por ossos): o topo plano (linha 0 do sprite) fica no chão das peças */
@@ -398,9 +423,11 @@ export function drawCaveBase(
   const k = ppu / PX;
   const sx = (islandWidth * PX) / 192; // o sprite (197 px) foi feito para 6 blocos
   const prev = ctx.imageSmoothingEnabled;
+  const prevQ = ctx.imageSmoothingQuality;
   ctx.imageSmoothingEnabled = k * sx < 1;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(im, x0 - 2.5 * k * sx, y0, im.width * k * sx, im.height * k);
   ctx.imageSmoothingEnabled = prev;
+  ctx.imageSmoothingQuality = prevQ;
   return true;
 }
