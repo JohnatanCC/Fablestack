@@ -66,13 +66,19 @@ export function badgeHeight(k: KnightState) {
 export function swordTip(k: KnightState) {
   const rider = riderFor(k.animal);
   if (rider) {
-    const p = riderTipLocal(rider, k.t);
+    const p = riderTipLocal(rider, k.t, castFrame(k));
     return { x: k.x + p.x * k.facing, y: k.y + bob(k) + p.y };
   }
   const a = swordAngle(k);
   const hx = k.x + 0.5 * k.facing;
   const hy = k.y + bob(k) + 1.05;
   return { x: hx + Math.cos(a) * 1.5 * k.facing, y: hy + Math.sin(a) * 1.5 };
+}
+
+/** quadro da animação de lançar (0..11), ou undefined fora do lançamento */
+export function castFrame(k: KnightState): number | undefined {
+  if (k.castT <= 0) return undefined;
+  return Math.max(0, Math.min(11, Math.floor((CAST_ANIM - k.castT) * 9)));
 }
 
 function bob(k: KnightState) {
@@ -117,14 +123,10 @@ export function drawKnight(
 
   const rider = riderFor(k.animal);
   if (rider) {
-    // montado no Pirulito: o brilho mágico substitui a nuvem
-    drawMounted(ctx, rider, k.t, u, !!k.grey);
-    // aura da magia na ponta da arma (sem animação de lançar ainda)
-    if (casting) {
-      const p = riderTipLocal(rider, k.t);
-      ctx.fillStyle = col(withAlpha(k.castColor, 0.45 * glow));
-      circle(ctx, p.x * u, -p.y * u, (0.35 + glow * 0.45) * u);
-    }
+    // montado: o brilho mágico substitui a nuvem; lançando, ergue a arma e a montaria reage ao disparo
+    // (a carga na ponta da arma são as partículas do feixe, em main.ts)
+    const cf = castFrame(k);
+    drawMounted(ctx, rider, k.t, u, !!k.grey, cf === undefined ? undefined : { frame: cf, color: k.castColor });
     ctx.restore();
     greyOn = false;
     return;

@@ -23,13 +23,27 @@ interface RiderDef {
   tipY: number;
   /** recorte da cabeça no quadro 0, para os cartões e a barra da corrida */
   head: [number, number, number, number];
+  /** animação de lançar (12 quadros do mesmo tamanho e com a mesma sela do Idle) */
+  castFile: string;
+  /** ponta da arma em cada quadro do lançar */
+  castTips: [number, number][];
 }
 
 const RIDERS: Record<RiderId, RiderDef> = {
   // Dom Bento, a capivara cavaleira (espada horizontal)
-  bento: { file: 'dom-bento-montado-idle.png', w: 86, h: 98, seatX: 46, seatY: 74, tipX: 78, tipY: 66, head: [20, 3, 58, 56] },
+  bento: {
+    file: 'dom-bento-montado-idle.png', w: 86, h: 98, seatX: 46, seatY: 74, tipX: 78, tipY: 66, head: [20, 3, 58, 56],
+    // ergue a espada e grita; o feixe sai da ponta erguida (quadro 5)
+    castFile: 'dom-bento-lancar.png',
+    castTips: [[81, 64], [27, 13], [13, 13], [9, 15], [9, 15], [9, 15], [12, 18], [21, 29], [78, 71], [79, 64], [78, 66], [78, 66]],
+  },
   // Bordô, a raposa arqueira (arco erguido, flecha encaixada)
-  bordo: { file: 'bordo-montada-idle.png', w: 98, h: 102, seatX: 56, seatY: 78, tipX: 91, tipY: 58, head: [15, 3, 74, 58] },
+  bordo: {
+    file: 'bordo-montada-idle.png', w: 98, h: 102, seatX: 56, seatY: 78, tipX: 91, tipY: 58, head: [15, 3, 74, 58],
+    // estica a corda, solta a flecha mágica e abre um sorriso triunfante
+    castFile: 'bordo-lancar.png',
+    castTips: [[88, 60], [88, 59], [88, 59], [88, 59], [88, 59], [88, 60], [87, 61], [85, 61], [83, 61], [89, 59], [87, 59], [91, 59]],
+  },
 };
 
 /** quem monta no lugar de cada bicho antigo (os outros continuam com a arte em código) */
@@ -51,6 +65,8 @@ interface MountDef {
   /** cores do brilho de flutuação: halo atrás e luz embaixo da barriga (r, g, b) */
   halo: [number, number, number];
   pad: [number, number, number];
+  /** halo extra no disparo da magia (centro e raio em px do sprite no quadro 0 da montaria, cor) */
+  castHalo?: { x: number; y: number; r: number; color: [number, number, number] };
 }
 
 const MOUNTS: Record<MountId, MountDef> = {
@@ -70,6 +86,8 @@ const MOUNTS: Record<MountId, MountDef> = {
     bob: [0, 0, 1, 1, 0, -2, -4, -4, -3, -2, -1, 0],
     group: { w: 190, h: 156, mountX: 6, mountY: 30, anchorX: 95, anchorY: 100 },
     halo: [110, 210, 255], pad: [90, 230, 255],
+    // o fogo-fátuo do crânio se acende quando a magia dispara
+    castHalo: { x: 123, y: 53, r: 24, color: [90, 230, 255] },
   },
 };
 
@@ -88,7 +106,10 @@ function load(file: string) {
   images.set(file, im);
 }
 for (const m of Object.values(MOUNTS)) load(m.file);
-for (const r of Object.values(RIDERS)) load(r.file);
+for (const r of Object.values(RIDERS)) {
+  load(r.file);
+  load(r.castFile);
+}
 
 /** cavaleiro em sprite deste bicho, se ele e a montaria já carregaram */
 export function riderFor(animal: Animal): RiderId | null {
@@ -109,26 +130,59 @@ function riderOffset(r: RiderDef, m: MountDef, f: number) {
   return { x: m.group.mountX + sx - r.seatX, y: m.group.mountY + sy - r.seatY };
 }
 
-/** monta os 12 quadros do conjunto já com o contorno branco de 1 px em volta da união */
-const caches = new Map<RiderId, HTMLCanvasElement[]>();
-function buildCache(id: RiderId): HTMLCanvasElement[] {
+/** um quadro do conjunto (montaria no quadro f + cavaleiro no quadro rf da folha dada), com o contorno branco em volta da união */
+function buildFrame(id: RiderId, f: number, riderFile: string, rf: number): HTMLCanvasElement {
   const r = RIDERS[id];
   const m = MOUNTS[MOUNT_OF[id]];
-  const rider = images.get(r.file)!;
-  const mount = images.get(m.file)!;
+  const body = document.createElement('canvas');
+  body.width = m.group.w;
+  body.height = m.group.h;
+  const b = body.getContext('2d')!;
+  b.imageSmoothingEnabled = false;
+  b.drawImage(images.get(m.file)!, f * m.w, 0, m.w, m.h, m.group.mountX, m.group.mountY, m.w, m.h);
+  const o = riderOffset(r, m, f);
+  b.drawImage(images.get(riderFile)!, rf * r.w, 0, r.w, r.h, o.x, o.y, r.w, r.h);
+  return withOutline(body);
+}
+
+/** os 12 quadros do Idle do conjunto */
+const caches = new Map<RiderId, HTMLCanvasElement[]>();
+function buildCache(id: RiderId): HTMLCanvasElement[] {
   const out: HTMLCanvasElement[] = [];
-  for (let f = 0; f < FRAMES; f++) {
-    const body = document.createElement('canvas');
-    body.width = m.group.w;
-    body.height = m.group.h;
-    const b = body.getContext('2d')!;
-    b.imageSmoothingEnabled = false;
-    b.drawImage(mount, f * m.w, 0, m.w, m.h, m.group.mountX, m.group.mountY, m.w, m.h);
-    const o = riderOffset(r, m, f);
-    b.drawImage(rider, f * r.w, 0, r.w, r.h, o.x, o.y, r.w, r.h);
-    out.push(withOutline(body));
-  }
+  for (let f = 0; f < FRAMES; f++) out.push(buildFrame(id, f, RIDERS[id].file, f));
   return out;
+}
+
+/**
+ * Quadros do lançar: o cavaleiro anda no próprio quadro e a montaria segue o relógio dela, então a combinação
+ * (quadro do lançar, quadro da montaria) varia; monta sob demanda e guarda os mais recentes.
+ */
+const castCache = new Map<string, HTMLCanvasElement>();
+const CAST_CACHE_MAX = 64;
+function castFrameCanvas(id: RiderId, f: number, cf: number): HTMLCanvasElement {
+  const key = id + ':' + cf + ':' + f;
+  let c = castCache.get(key);
+  if (c) {
+    castCache.delete(key);
+  } else {
+    c = buildFrame(id, f, RIDERS[id].castFile, cf);
+    if (castCache.size >= CAST_CACHE_MAX) castCache.delete(castCache.keys().next().value!);
+  }
+  castCache.set(key, c);
+  return c;
+}
+
+/** quadro do lançar em que a magia dispara e a montaria recua */
+const RECOIL_FROM = 5;
+/** quadro em que o recuo e o brilho já voltaram a zero */
+const RECOIL_TO = 8;
+/** recuo no disparo, em px do sprite: para trás e para cima */
+const RECOIL_X = 3;
+const RECOIL_Y = 2;
+/** força da reação ao disparo no quadro cf do lançar: 1 no disparo, caindo a 0 */
+export function castRecoil(cf: number): number {
+  if (cf < RECOIL_FROM || cf >= RECOIL_TO) return 0;
+  return (RECOIL_TO - cf) / (RECOIL_TO - RECOIL_FROM);
 }
 
 /** cópia com contorno branco de 1 px por fora da silhueta */
@@ -151,14 +205,18 @@ function withOutline(src: HTMLCanvasElement): HTMLCanvasElement {
 }
 
 /** ponta da arma no espaço local do cavaleiro (blocos, y para cima, olhando para a direita) */
-export function riderTipLocal(id: RiderId, t = 0) {
+export function riderTipLocal(id: RiderId, t = 0, castFrame?: number) {
   const r = RIDERS[id];
   const m = MOUNTS[MOUNT_OF[id]];
   const f = mountedFrame(t);
   const o = riderOffset(r, m, f);
+  const casting = castFrame !== undefined && ready.has(r.castFile);
+  const cf = casting ? Math.max(0, Math.min(FRAMES - 1, castFrame)) : 0;
+  const [tx, ty] = casting ? r.castTips[cf] : [r.tipX, r.tipY];
+  const k = casting ? castRecoil(cf) : 0;
   return {
-    x: (o.x + r.tipX - m.group.anchorX) * SPRITE_PX,
-    y: (m.group.anchorY - (o.y + r.tipY + m.bob[f])) * SPRITE_PX,
+    x: (o.x + tx - Math.round(RECOIL_X * k) - m.group.anchorX) * SPRITE_PX,
+    y: (m.group.anchorY - (o.y + ty + m.bob[f] - Math.round(RECOIL_Y * k))) * SPRITE_PX,
   };
 }
 
@@ -217,23 +275,70 @@ function drawMagicGlow(ctx: CanvasRenderingContext2D, m: MountDef, t: number, u:
  * Desenha o cavaleiro montado na sua montaria, com o brilho mágico, no espaço local já
  * transladado/espelhado do cavaleiro (1 bloco = u px, y para baixo). A origem é (k.x, k.y).
  */
-export function drawMounted(ctx: CanvasRenderingContext2D, id: RiderId, t: number, u: number, grey: boolean) {
+export function drawMounted(
+  ctx: CanvasRenderingContext2D,
+  id: RiderId,
+  t: number,
+  u: number,
+  grey: boolean,
+  cast?: { frame: number; color: string },
+) {
   let cache = caches.get(id);
   if (!cache) caches.set(id, (cache = buildCache(id)));
   const m = MOUNTS[MOUNT_OF[id]];
   const g = m.group;
   const s = SPRITE_PX * u; // px de tela por px do sprite
   const f = mountedFrame(t);
+  const casting = !!cast && ready.has(RIDERS[id].castFile);
+  const cf = casting ? Math.max(0, Math.min(FRAMES - 1, cast!.frame)) : 0;
+  const k = casting ? castRecoil(cf) : 0;
   ctx.save();
   if (grey) ctx.filter = 'grayscale(1) brightness(0.85)';
   drawMagicGlow(ctx, m, t, u, false);
+  // recuo do disparo (px inteiros do sprite, para não tremer)
+  const rx = -Math.round(RECOIL_X * k), ry = -Math.round(RECOIL_Y * k);
+  if (k > 0) drawCastGlow(ctx, m, f, s, k, cast!.color, rx, ry);
   // ampliando: pixels nítidos; reduzindo (câmera afastada): suaviza para não "comer" o contorno
   ctx.imageSmoothingEnabled = s < 1;
   ctx.imageSmoothingQuality = 'high';
   // impulso do corpo, de pixel em pixel do sprite
-  ctx.drawImage(cache[f], -g.anchorX * s, (m.bob[f] - g.anchorY) * s, g.w * s, g.h * s);
+  const img = casting ? castFrameCanvas(id, f, cf) : cache[f];
+  ctx.drawImage(img, (rx - g.anchorX) * s, (m.bob[f] + ry - g.anchorY) * s, g.w * s, g.h * s);
   drawMagicGlow(ctx, m, t, u, true);
   ctx.restore();
+}
+
+/** brilho da cor da magia em volta do conjunto (e o halo extra da montaria) logo depois do disparo */
+function drawCastGlow(ctx: CanvasRenderingContext2D, m: MountDef, f: number, s: number, k: number, color: string, rx: number, ry: number) {
+  const g = m.group;
+  const [r, gg, b] = hexRgb(color);
+  const cy = (-0.35 * 32 + ry) * s, R = 2.3 * 32 * s;
+  const glow = ctx.createRadialGradient(rx * s, cy, R * 0.1, rx * s, cy, R);
+  glow.addColorStop(0, `rgba(${r},${gg},${b},${0.5 * k})`);
+  glow.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(rx * s, cy, R, 0, Math.PI * 2);
+  ctx.fill();
+  const h = m.castHalo;
+  if (!h) return;
+  // segue a cabeça pelo deslocamento da sela neste quadro
+  const hx = (g.mountX + h.x + m.seat[f][0] - m.seat[0][0] - g.anchorX + rx) * s;
+  const hy = (g.mountY + h.y + m.seat[f][1] - m.seat[0][1] + m.bob[f] - g.anchorY + ry) * s;
+  const [cr, cg, cb] = h.color;
+  const halo = ctx.createRadialGradient(hx, hy, 0, hx, hy, h.r * s);
+  halo.addColorStop(0, `rgba(${cr},${cg},${cb},${0.6 * k})`);
+  halo.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(hx, hy, h.r * s, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function hexRgb(hex: string): [number, number, number] {
+  const h = hex.replace('#', '');
+  const v = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h.slice(0, 6), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
 }
 
 /** cabeças recortadas (com contorno branco), para os cartões e a barra da corrida */
