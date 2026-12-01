@@ -1,6 +1,55 @@
-// Arte provisória das construções, desenhada em código (será trocada pelo PixelLab).
-// Tudo é desenhado no espaço local da peça: 1 bloco = u pixels, y para BAIXO (tela).
+// Arte das construções: sprites do PixelLab (32 px por bloco) quando carregados; senão, a arte
+// antiga desenhada em código. Tudo no espaço local da peça: 1 bloco = u pixels, y para BAIXO (tela).
 import type { PieceDef } from './pieces';
+
+// ---------- sprites do PixelLab ----------
+/** px do sprite por bloco; cada sprite tem 16 px de margem em volta das células (cabem os enfeites) */
+const SPRITE_BLOCK = 32;
+const pieceImgs = new Map<string, HTMLImageElement>();
+const pieceReady = new Set<string>();
+if (typeof Image !== 'undefined') {
+  for (const name of ['O', 'T', 'L', 'J', 'I', 'S', 'Z', 'TW', 'H', 'G', 'W']) {
+    const im = new Image();
+    im.onload = () => pieceReady.add(name);
+    im.src = `${import.meta.env.BASE_URL}sprites/pecas/${name}.png`;
+    pieceImgs.set(name, im);
+  }
+}
+
+/** desenha o sprite da peça centrado na origem; false se ainda não carregou */
+function drawPieceSprite(ctx: CanvasRenderingContext2D, def: PieceDef, u: number): boolean {
+  if (!pieceReady.has(def.name)) return false;
+  const im = pieceImgs.get(def.name)!;
+  const k = u / SPRITE_BLOCK;
+  const prev = ctx.imageSmoothingEnabled;
+  // ampliando: pixels nítidos; reduzindo (câmera afastada): suaviza para não "comer" o contorno
+  ctx.imageSmoothingEnabled = k < 1;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(im, (-im.width / 2) * k, (-im.height / 2) * k, im.width * k, im.height * k);
+  ctx.imageSmoothingEnabled = prev;
+  return true;
+}
+
+/** fumacinha subindo de (x, y) */
+function smoke(ctx: CanvasRenderingContext2D, x: number, y: number, u: number, time: number) {
+  for (let i = 0; i < 3; i++) {
+    const t = (time * 0.6 + i / 3) % 1;
+    ctx.fillStyle = `rgba(235,235,240,${(0.5 * (1 - t)).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(x + Math.sin(t * 6 + i) * u * 0.1, y - t * u * 0.9, u * (0.1 + t * 0.15), 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** halo do lampião, tremulando, centrado em (x, y) */
+function lampHalo(ctx: CanvasRenderingContext2D, x: number, y: number, u: number, time: number) {
+  const flick = 0.85 + 0.15 * Math.sin(time * 9) * Math.sin(time * 5.3);
+  const halo = ctx.createRadialGradient(x, y, 0, x, y, u * 1.1);
+  halo.addColorStop(0, `rgba(255,215,106,${(0.45 * flick).toFixed(2)})`);
+  halo.addColorStop(1, 'rgba(255,215,106,0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(x - u * 1.1, y - u * 1.1, u * 2.2, u * 2.2);
+}
 
 const C = {
   outline: '#2a1d1a',
@@ -241,6 +290,7 @@ function peg(ctx: CanvasRenderingContext2D, x: number, y: number, u: number) {
 /** Desenha a construção (parte com colisão). */
 export function drawPieceArt(ctx: CanvasRenderingContext2D, def: PieceDef, u: number, time: number) {
   void time; // o corpo da peça é estático: vem de um sprite em cache
+  if (drawPieceSprite(ctx, def, u)) return;
   const s = pieceSprite(def, u);
   const k = u / s.u;
   ctx.drawImage(s.c, -s.ox * k, -s.oy * k, s.c.width * k, s.c.height * k);
@@ -527,6 +577,13 @@ function drawSeams(ctx: CanvasRenderingContext2D, def: PieceDef, u: number) {
 
 /** Enfeites SEM colisão, desenhados numa camada por cima de todas as peças. */
 export function drawPieceDeco(ctx: CanvasRenderingContext2D, def: PieceDef, u: number, time: number) {
+  if (pieceReady.has(def.name)) {
+    // o sprite já traz lampião, estandarte e chaminé: aqui só o que se mexe
+    // (posições medidas nos sprites, relativas ao centro, em blocos)
+    if (def.art === 'lamp') lampHalo(ctx, 0.55 * u, -0.2 * u, u, time);
+    else if (def.art === 'cottage') smoke(ctx, -0.92 * u, -1.25 * u, u, time);
+    return;
+  }
   const g = grid(def, u);
   const lw = Math.max(1, u * 0.07);
   switch (def.art) {
