@@ -143,9 +143,9 @@ const RANGE_FADE = 260;
  * [ampliação, desfoque (px), cor, força da tinta, parallax, base (blocos acima do buraco), deslocamento]
  */
 const RANGES: [number, number, [number, number, number], number, number, number, number][] = [
-  [3, 3.2, [44, 52, 140], 0.94, 0.14, -1.5, 0],
-  [2.3, 2.2, [54, 62, 160], 0.88, 0.22, -1.6, 420],
-  [1.7, 1.1, [66, 74, 184], 0.72, 0.32, -1.7, 150],
+  [3, 3.2, [32, 38, 114], 0.95, 0.14, -1.5, 0],
+  [2.3, 2.2, [38, 44, 126], 0.92, 0.22, -1.6, 420],
+  [1.7, 1.1, [44, 50, 138], 0.86, 0.32, -1.7, 150],
 ];
 /** patamar: a serra em cima e, embaixo dela, a rocha se desfazendo na névoa da parede */
 function terrace(ridge: HTMLCanvasElement, col: [number, number, number], fadeH: number): HTMLCanvasElement {
@@ -220,7 +220,7 @@ function build(): Built {
     columns: COLUMNS.map(([scale, , , tint, , blur, color]) => tiledLayer(g('caverna/coluna'), tint, color, scale, blur, false, true)),
     // serras em profundidade: quanto mais longe, maior, mais clara e mais fora de foco
     ranges: RANGES.map(([scale, blur, color, tint]) => terrace(layer(g('caverna/estacas'), tint, color, scale, blur), color, RANGE_FADE)),
-    tusksHuge: tusks.map((t) => layer(t, 0.8, [70, 84, 176], 2.6, 2.2)),
+    tusksHuge: tusks.map((t) => layer(t, 0.86, [46, 54, 140], 2.6, 2.2)),
     sky: gradStrip(128, [[0, '#0e1238'], [0.6, '#1c2a6a'], [1, '#34509c']]),
     // claridade fria que entra pela boca da caverna
     light: gradStrip(128, [[0, 'rgba(120,180,255,0.4)'], [1, 'rgba(120,180,255,0)']]),
@@ -233,9 +233,9 @@ function build(): Built {
       layer(g('caverna/fossil-espinha'), 0.78, FOSSIL, 3.4, 1.9),
       layer(g('caverna/fossil-garra'), 0.77, FOSSIL, 3, 1.9),
     ],
-    ridge: layer(g('caverna/estacas'), 0.22, [58, 56, 170], 1.5),
-    tusksBack: tusks.map((t) => layer(t, 0.42, WALL, 1.5)),
-    tusksFront: tusks.map((t) => layer(t, 0.16, WALL)),
+    ridge: layer(g('caverna/estacas'), 0.66, [46, 46, 140], 1.5),
+    tusksBack: tusks.map((t) => layer(t, 0.66, [52, 56, 150], 1.5)),
+    tusksFront: tusks.map((t) => layer(t, 0.42, [58, 60, 160])),
     ceiling: layer(g('caverna/estalactites'), 0.18, DEEP, 1.5),
     stakesBack: layer(g('caverna/estacas'), 0.28, DEEP),
     stakesNear: layer(g('caverna/estacas'), 0.5, DEEP, 1.5, 0.8),
