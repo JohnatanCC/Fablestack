@@ -37,7 +37,8 @@ export function render(ctx: CanvasRenderingContext2D, w: number, h: number, matc
   const cave = match.theme === 'cave';
   // cenário do céu em pixel art (camadas com parallax); refY = altura da câmera em repouso para o
   // zoom atual (com mais jogadores a câmera afasta e o repouso fica mais alto)
-  const scene: SceneView = { w, h, cam, ppu, toY, time: view.time, refY: cam.viewHeight * 0.3 };
+  const centerX = (match.islandX(0) + match.islandX(match.players.length - 1)) / 2;
+  const scene: SceneView = { w, h, cam, ppu, toY, time: view.time, refY: cam.viewHeight * 0.3, centerX };
   let sprites = false;
   if (cave) {
     // caverna em pixel art (abismo do Fátuo); enquanto os sprites não carregam, o fundo antigo em código

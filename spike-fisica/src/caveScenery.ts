@@ -294,8 +294,6 @@ const FOSSIL: [number, number, number] = [62, 74, 168];
  * a composição inteira (do chão ao topo) cabe em uns 35 blocos de parede.
  */
 const WALL_F = 0.3;
-/** largura (blocos) até a composição da parede se repetir: maior que a tela mais larga */
-const WALL_PERIOD = 120;
 /** força da névoa (degradê claro no meio) por cima da rocha da parede */
 const WALL_VEIL = 0.5;
 /**
@@ -308,18 +306,24 @@ const COLUMNS: [number, number, number, number, number, number, [number, number,
   [1.6, 0.38, 27, 0.62, 11, 1.4, [38, 44, 126]],
   [2.4, 0.5, 43, 0.4, -16, 0.6, [38, 44, 126]],
 ];
-/** fósseis na parede: [fóssil, x (blocos), base (blocos acima do buraco)] */
+/**
+ * O fóssil é o foco único do fundo: um só monstro (espinha, crânio e garra), uma vez, no centro do
+ * palco. Nada dele se repete. [fóssil, x a partir do centro (blocos), base (blocos acima do buraco)],
+ * medidos para a vista de BASE_VIEW blocos; com a câmera afastada a composição cresce junto.
+ */
 const FOSSILS: [number, number, number][] = [
-  [1, -4, 1.5], // espinha em arco atrás das torres
-  [0, 13, 10], // crânio de dragão, no alto à direita
-  [2, -19, 9], // garra, no alto à esquerda
-  [1, 22, 21],
-  [0, -22, 25],
-  [2, 6, 31],
-  [1, -50, 14],
-  [0, 52, 22],
-  [2, 44, 4],
+  [1, -3, 1.5], // espinha em arco, no centro
+  [0, 12, 9.5], // crânio de dragão, no alto à direita
+  [2, -17, 8], // garra, no alto à esquerda
 ];
+
+/**
+ * x de tela do centro de um fóssil: w = largura da tela, X = posição a partir do centro do palco,
+ * z = ampliação da composição. A parede só acompanha WALL_F do movimento da câmera.
+ */
+export function fossilCenterX(w: number, ppu: number, camX: number, centerX: number, X: number, z: number): number {
+  return w / 2 + (centerX - camX) * WALL_F * ppu + X * z * ppu;
+}
 /** [presa, período, fase, parallax] */
 const TUSKS_BACK: [number, number, number][] = [[0, 13, 2], [1, 17, 8], [2, 11, -3]];
 const TUSKS_FRONT: [number, number, number][] = [[1, 19, 5], [0, 23, -8], [2, 29, 12]];
@@ -346,9 +350,15 @@ function drawBats(ctx: CanvasRenderingContext2D, v: SceneView, edge: number) {
 
 /** fósseis encravados na parede */
 function drawFossils(ctx: CanvasRenderingContext2D, v: SceneView, b: Built, edge: number) {
+  const z = Math.max(1, v.cam.viewHeight / BASE_VIEW);
+  const k = (v.ppu / PX) * z;
   for (const [i, X, Y] of FOSSILS) {
-    const base = py(v, PIT_Y + Y, WALL_F);
-    if (insideCave(base, edge)) scatter(ctx, v, b.fossils[i], WALL_PERIOD, X, base, WALL_F);
+    const src = b.fossils[i];
+    const base = py(v, PIT_Y + Y * z, WALL_F);
+    const wpx = src.width * k, hpx = src.height * k;
+    const x = fossilCenterX(v.w, v.ppu, v.cam.x, v.centerX ?? v.cam.x, X, z) - wpx / 2;
+    if (!insideCave(base, edge) || base - hpx > v.h || x > v.w || x + wpx < 0) continue;
+    ctx.drawImage(src, Math.floor(x), Math.floor(base - hpx), Math.ceil(wpx), Math.ceil(hpx));
   }
 }
 

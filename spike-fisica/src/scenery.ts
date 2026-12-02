@@ -253,6 +253,8 @@ export interface SceneView {
   time: number;
   /** cam.y em repouso (início da partida): é onde as camadas ficam como na prévia */
   refY: number;
+  /** x (blocos) do centro do palco: o meio entre a primeira e a última ilha */
+  centerX?: number;
 }
 
 /** y de tela de um ponto Y (blocos) numa camada com parallax f (céu: nuvens, ilhas flutuantes, sol) */
