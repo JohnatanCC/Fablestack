@@ -46,8 +46,9 @@ const RIDERS: Record<RiderId, RiderDef> = {
   },
 };
 
-/** quem monta no lugar de cada bicho antigo (os outros continuam com a arte em código) */
-const RIDER_OF: Partial<Record<Animal, RiderId>> = { cat: 'bento', fox: 'bordo' };
+/** quem monta no lugar de cada bicho antigo (sem entrada aqui, o bicho usaria a arte em código) */
+// coelho e urso ainda não têm personagem próprio: repetem os que existem (alternados, para vizinhos não ficarem iguais)
+const RIDER_OF: Partial<Record<Animal, RiderId>> = { cat: 'bento', fox: 'bordo', rabbit: 'bento', bear: 'bordo' };
 
 export type MountId = 'pirulito' | 'fatuo';
 
