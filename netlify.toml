@@ -1,0 +1,8 @@
+# O jogo fica na pasta spike-fisica; o Netlify entra nela, instala, constrói e publica a pasta dist.
+[build]
+  base = "spike-fisica"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
