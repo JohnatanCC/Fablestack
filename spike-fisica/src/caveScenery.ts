@@ -306,6 +306,10 @@ const COLUMNS: [number, number, number, number, number, number, [number, number,
   [1.6, 0.38, 27, 0.62, 11, 1.4, [38, 44, 126]],
   [2.4, 0.5, 43, 0.4, -16, 0.6, [38, 44, 126]],
 ];
+/** marca o fóssil que fica encostado na borda direita da tela, em vez de numa posição fixa */
+const SKULL_AT_EDGE = Infinity;
+/** quanto do fóssil da borda passa para fora da tela (blocos, na vista de BASE_VIEW) */
+const EDGE_OVERFLOW = 5.5;
 /**
  * O fóssil é o foco único do fundo: um só monstro (espinha, crânio e garra), uma vez, no centro do
  * palco. Nada dele se repete. [fóssil, x a partir do centro (blocos), base (blocos acima do buraco)],
@@ -313,8 +317,8 @@ const COLUMNS: [number, number, number, number, number, number, [number, number,
  */
 const FOSSILS: [number, number, number][] = [
   [1, -3, 1.5], // espinha em arco, no centro
-  [0, 12, 9.5], // crânio de dragão, no alto à direita
-  [2, -17, 8], // garra, no alto à esquerda
+  [0, SKULL_AT_EDGE, 9.5], // crânio de dragão, à direita: o pescoço sai pela borda da tela
+  [2, -17, -2.5], // garra, à esquerda: sai do chão do abismo, por trás das serras
 ];
 
 /**
@@ -356,7 +360,9 @@ function drawFossils(ctx: CanvasRenderingContext2D, v: SceneView, b: Built, edge
     const src = b.fossils[i];
     const base = py(v, PIT_Y + Y * z, WALL_F);
     const wpx = src.width * k, hpx = src.height * k;
-    const x = fossilCenterX(v.w, v.ppu, v.cam.x, v.centerX ?? v.cam.x, X, z) - wpx / 2;
+    // o da borda: a ponta direita (o pescoço) fica EDGE_OVERFLOW para fora, em qualquer largura de tela
+    const Xc = X === SKULL_AT_EDGE ? (v.w / 2 + EDGE_OVERFLOW * z * v.ppu - wpx / 2) / (z * v.ppu) : X;
+    const x = fossilCenterX(v.w, v.ppu, v.cam.x, v.centerX ?? v.cam.x, Xc, z) - wpx / 2;
     if (!insideCave(base, edge) || base - hpx > v.h || x > v.w || x + wpx < 0) continue;
     ctx.drawImage(src, Math.floor(x), Math.floor(base - hpx), Math.ceil(wpx), Math.ceil(hpx));
   }
